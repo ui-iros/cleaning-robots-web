@@ -63,7 +63,7 @@ test("horizon stops further steps", () => {
 });
 
 test("random layouts are repeatable, connected and preserve exact obstacle count", () => {
-  for (const size of [2, 7, 20]) for (const count of [0, Math.floor(size * size / 2), size * size - 1]) {
+  for (const size of [2, 7, 20, 50]) for (const count of [0, Math.floor(size * size / 2), size * size - 1]) {
     const config = { grid_rows: size, grid_cols: size, obstacle: { mode: "random", count } };
     const a = createSimulation(config, 42), b = createSimulation(config, 42);
     assert.equal(a.state.obstacles.length, count);
@@ -76,7 +76,7 @@ test("invalid custom maps and malformed imported configs are rejected", () => {
   assert.throws(() => validateLayout(3, 3, [1, 1], [[1, 2], [2, 1]]), /reachable/);
   assert.throws(() => validateLayout(3, 3, [1, 1], [[1, 1]]), /overlap/);
   assert.throws(() => validateLayout(3, 3, [1, 1], [[2, 2], [2, 2]]), /unique/);
-  assert.throws(() => createSimulation({ grid_rows: 21 }), /Rows/);
+  assert.throws(() => createSimulation({ grid_rows: 51 }), /Rows/);
   assert.throws(() => createSimulation({}, -1), /Seed/);
   assert.throws(() => normalizeConfig({ p_move: 1.1 }), /probabilities/);
   assert.throws(() => normalizeConfig({ initial_dirt_probs: { q0: .9 } }), /sum/);

@@ -20,7 +20,8 @@ try {
   await page.locator(".tk-canvas").waitFor();
   await page.screenshot({ path: join(screenshots, "desktop.png"), fullPage: true });
   assert.equal(await page.title(), "CleaningRobots-v0 | Policy viewer");
-  assert.equal(await page.locator(".legend-item").count(), 7);
+  assert.equal(await page.locator(".legend-item").count(), 3);
+  assert.equal(await page.locator(".run-panel .dirt-scale-labels li").count(), 4);
   assert.equal(await page.getByRole("link", { name: /paper/i }).count(), 0);
   const step = page.locator(".status-card").filter({ has: page.locator("dt", { hasText: /^Step$/ }) }).locator("dd");
   await page.getByLabel("Action", { exact: true }).selectOption("E");

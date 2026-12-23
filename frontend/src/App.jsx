@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import SimBoard, { BoardLegend } from "./components/SimBoard.jsx";
-import { ACTIONS, JOURNAL_CONFIG, createSimulation, normalizeConfig, validateLayout } from "./sim/localSimulation.js";
+import { ACTIONS, JOURNAL_CONFIG, MAX_GRID_SIZE, createSimulation, normalizeConfig, validateLayout } from "./sim/localSimulation.js";
 import { saveFrame } from "./sim/saveFrame.js";
+import { boardSize } from "./sim/gymRenderer.js";
 import { ALGORITHMS, loadPolicy, policyAction } from "./sim/policies.js";
 import BenchmarkView from "./components/BenchmarkView.jsx";
 import "./viewer.css";
@@ -39,7 +40,7 @@ function LayoutEditor({ config, onApply, onClose }) {
       <button className="push-right" onClick={() => setObstacles([])}>Clear</button>
     </div>
     <p className="editor-help">Click cells to place or remove obstacles. All free cells must connect to the dock.</p>
-    <div className="editor-grid" style={{ gridTemplateColumns: `repeat(${config.grid_cols}, minmax(20px, 1fr))` }}>
+    <div className={`editor-grid ${Math.max(config.grid_rows, config.grid_cols) > 20 ? "is-dense" : ""}`} style={{ gridTemplateColumns: `repeat(${config.grid_cols}, minmax(0, 1fr))` }}>
       {Array.from({ length: config.grid_rows * config.grid_cols }, (_, i) => {
         const cell = [Math.floor(i / config.grid_cols) + 1, i % config.grid_cols + 1];
         const isDock = same(cell, dock), blocked = obstacles.some((p) => same(p, cell));
@@ -132,6 +133,7 @@ export default function App() {
       replace(loaded, loadedMode, data.seed);
     } catch (err) { setError(err.message); }
   }
+  const board = boardSize(state);
   const dirtyCells = state.grid.flat().filter((n) => n > 0).length;
   const dirt = state.grid.flat().reduce((a, b) => a + b, 0);
   const batteryRatio = state.battery / state.battery_capacity;
@@ -155,9 +157,9 @@ export default function App() {
         <input ref={file} type="file" accept=".json,application/json" aria-label="Load configuration file" hidden onChange={loadConfig} />
       </div>
       <div className="toolbar-row settings-row">
-        {numericInput("Rows", config.grid_rows, (v) => update("grid_rows", v), 2, 20, mode === MODES[0])}
-        {numericInput("Columns", config.grid_cols, (v) => update("grid_cols", v), 2, 20, mode === MODES[0])}
-        {numericInput("Obstacles", mode === MODES[2] ? config.obstacle.positions.length : config.obstacle.count, (v) => update("obstacle", { ...config.obstacle, count: v }), 0, 399, mode !== MODES[1])}
+        {numericInput("Rows", config.grid_rows, (v) => update("grid_rows", v), 2, MAX_GRID_SIZE, mode === MODES[0])}
+        {numericInput("Columns", config.grid_cols, (v) => update("grid_cols", v), 2, MAX_GRID_SIZE, mode === MODES[0])}
+        {numericInput("Obstacles", mode === MODES[2] ? config.obstacle.positions.length : config.obstacle.count, (v) => update("obstacle", { ...config.obstacle, count: v }), 0, MAX_GRID_SIZE * MAX_GRID_SIZE - 1, mode !== MODES[1])}
         {numericInput("Seed", seed, setSeed, 0, 4294967295)}<span className="settings-hint">Changes take effect with Apply & reset.</span>
       </div>
       <details className="advanced-settings"><summary>Environment settings</summary><div className="toolbar-row">
@@ -182,14 +184,14 @@ export default function App() {
     {view === "multi" ? <BenchmarkView config={simulation.config} seed={simulation.seed} speed={speed} layout={appliedMode} paused={editing} /> : <section className="viewer-stage" aria-label="Cleaning robot simulator">
       <div className="map-heading"><h1>CleaningRobots-v0</h1><div><strong>Full map</strong><span className="dirt-pill">{state.render.dynamic_dirt ? "DYNAMIC DIRT" : "STATIC DIRT"}</span></div><p>{appliedMode}</p></div>
       <div className="viewer-map">
-        <SimBoard state={state} style={{ aspectRatio: `${state.grid[0].length * 76 + 48} / ${state.grid.length * 76 + 48}` }} showLegend={false} stepIntervalMs={1000 / speed} className="tk-board" canvasClassName="tk-canvas" ariaLabel="Full map with robot, dock, dirt and obstacles" />
+        <SimBoard state={state} style={{ aspectRatio: `${board.width} / ${board.height}` }} showLegend={false} stepIntervalMs={1000 / speed} className="tk-board" canvasClassName="tk-canvas" ariaLabel="Full map with robot, dock, dirt and obstacles" />
         <div className="observation-key"><span className="dashed-key" /><div><strong>Local observation (3 × 3)</strong><p>Robot cell + 8 neighbors</p><p>Outside-grid neighbors: blocked</p></div></div>
       </div>
       <aside className="run-panel" aria-label="Run status">
         <div className="panel-heading"><h2>Run Status</h2><span className={`status-pill ${["RESET", "BUMP"].includes(status) ? "is-danger" : ""}`}>{status}</span></div>
         <div className={`battery-panel ${batteryRatio <= 0.25 ? "is-low" : ""}`}><div><span>Battery</span><strong>{state.battery}/{state.battery_capacity}</strong></div><progress aria-label="Battery level" value={state.battery} max={state.battery_capacity} /></div>
         <dl className="status-cards">{cards.map(([label, value, color]) => <div className={`status-card ${label === "Episode Return" ? "wide-card" : ""}`} key={label}><dt>{label}</dt><dd className={color}>{value}</dd></div>)}</dl>
-        <h2 className="map-key-heading">Map Key</h2><BoardLegend iconSize={38} />
+        <h2 className="map-key-heading">Map Key</h2><BoardLegend iconSize={38} dirtScale />
         <div className="controller-status"><span>Controller</span><strong>{controller}</strong>{algorithm !== "random" && action === "Policy" && <small>Trained checkpoint · seed 12345</small>}<p className={batteryRatio <= 0.25 ? "red" : "green"}>{batteryRatio <= 0.25 ? "Low battery" : atDock ? "At charging dock" : "Away from dock"}</p></div>
       </aside>
     </section>}

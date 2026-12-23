@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { BOARD_MARGIN, COLORS, LEGEND_ITEMS, LEGEND_LABELS, boardSize, drawBoard, drawLegendMarker, rect } from "../sim/gymRenderer.js";
+import { BOARD_MARGIN, COLORS, DIRT_SCALE_GRADIENT, DIRT_SCALE_LABELS, LEGEND_ITEMS, LEGEND_LABELS, boardSize, drawBoard, drawLegendMarker, rect } from "../sim/gymRenderer.js";
 
 // Frame timings of the gym's human render mode: 5 frames at 24fps for a move,
 // 14 frames at 30fps for a bump, 18 frames at 30fps for a battery reset.
@@ -126,15 +126,38 @@ function LegendIcon({ kind, size }) {
   return <canvas ref={canvasRef} className="legend-icon" style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
-export function BoardLegend({ iconSize = 22, items = LEGEND_ITEMS }) {
+export function BoardLegend({ iconSize = 22, items = LEGEND_ITEMS, dirtScale = false }) {
   return (
-    <div className="grid-legend">
-      {items.map((kind) => (
-        <span key={kind} className="legend-item">
-          <LegendIcon kind={kind} size={iconSize} />
-          {LEGEND_LABELS[kind]}
-        </span>
-      ))}
+    <>
+      <div className="grid-legend">
+        {items.map((kind) => (
+          <span key={kind} className="legend-item">
+            <LegendIcon kind={kind} size={iconSize} />
+            {LEGEND_LABELS[kind]}
+          </span>
+        ))}
+      </div>
+      {dirtScale ? <DirtScale /> : null}
+    </>
+  );
+}
+
+/** The gym's "Dirt intensity" key: heatmap bar with a tick per dirt level. */
+export function DirtScale({ compact = false }) {
+  return (
+    <div className={`dirt-scale ${compact ? "is-compact" : ""}`}>
+      <strong>Dirt intensity</strong>
+      <span className="dirt-scale-hint">Darker colour + more dots = higher level</span>
+      <div className="dirt-scale-track">
+        <div className="dirt-scale-bar" style={{ background: DIRT_SCALE_GRADIENT }} aria-hidden="true">
+          {DIRT_SCALE_LABELS.map((_, index) => <i key={index} className={index >= 2 ? "is-light" : ""} style={{ left: `${(index / 3) * 100}%` }} />)}
+        </div>
+        <ol className="dirt-scale-labels">
+          {DIRT_SCALE_LABELS.map(([label, level], index) => (
+            <li key={index} style={{ left: `${(index / 3) * 100}%` }}>{label}{level ? <b>{level}</b> : null}</li>
+          ))}
+        </ol>
+      </div>
     </div>
   );
 }

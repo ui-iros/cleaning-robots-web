@@ -1089,3 +1089,21 @@ button.arena-view-tab.active {
   font-size: 12px;
   padding: 10px 12px;
 }
+
+/* Gym "Dirt intensity" key: heatmap bar, tick per level, labels centred on ticks. */
+.dirt-scale { display: flex; flex-direction: column; gap: 1px; color: #111827; }
+.dirt-scale > strong { font-size: 18px; font-weight: 700; }
+.dirt-scale-hint { color: #434f61; font-size: 14px; font-weight: 600; }
+.dirt-scale-track { position: relative; margin: 8px 32px 0; padding-bottom: 40px; }
+.dirt-scale-bar { position: relative; height: 28px; border: 1px solid rgb(198, 208, 222); border-radius: 5px; }
+.dirt-scale-bar i { position: absolute; bottom: -5px; width: 2px; height: 9px; margin-left: -1px; background: rgb(67, 79, 97); }
+.dirt-scale-bar i.is-light { background: #fff; }
+.dirt-scale-labels { list-style: none; margin: 0; padding: 0; }
+.dirt-scale-labels li { position: absolute; top: 36px; width: 82px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; color: #434f61; font-size: 14px; font-weight: 600; line-height: 16px; }
+.dirt-scale-labels li b { color: #111827; }
+.dirt-scale.is-compact { flex-direction: row; align-items: center; gap: 10px; }
+.dirt-scale.is-compact > strong { font-size: 11px; font-weight: 600; color: #434f61; white-space: nowrap; }
+.dirt-scale.is-compact .dirt-scale-hint { display: none; }
+.dirt-scale.is-compact .dirt-scale-track { margin: 0 24px; width: 180px; padding-bottom: 26px; }
+.dirt-scale.is-compact .dirt-scale-bar { height: 14px; }
+.dirt-scale.is-compact .dirt-scale-labels li { top: 18px; width: 60px; font-size: 10px; line-height: 12px; }

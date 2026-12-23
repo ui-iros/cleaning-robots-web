@@ -1,15 +1,28 @@
 // Canvas port of CleaningRobotEnv._render_frame (cleaning-robots-gym, pygame).
-// Geometry is expressed in the gym's pixel units (76px cells) and scaled to fit,
-// so the web board matches the pygame viewer tile for tile. Keep in sync with
-// cleaning_robots_gym/envs/cleaning_robot_env.py when the gym renderer changes.
+// Geometry is expressed in the gym's pixel units and scaled to fit, so the web
+// board matches the gym frame tile for tile. Like the gym, the cell size
+// shrinks with the grid (76px at 7x7 down to 28px at 19x19 and larger, e.g.
+// 50x50). Keep in sync with cleaning_robots_gym/envs/cleaning_robot_env.py
+// when the gym renderer changes.
 
-export const CELL_SIZE = 76;
+/** Gym: cell_size = max(28, min(76, 532 // max(rows, cols))). */
+export function cellSizeFor(rows, cols) {
+  return Math.max(28, Math.min(76, Math.floor(532 / Math.max(rows, cols, 1))));
+}
 // Cell contents are drawn inside the cell inset by 9px; icon geometry is defined
 // at this size and scaled so legend markers reuse the same drawers.
-const ICON_REF_SIZE = CELL_SIZE - 9;
+const ICON_REF_SIZE = 67;
 
 const rgb = (r, g, b) => `rgb(${r}, ${g}, ${b})`;
 const rgba = (r, g, b, a) => `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+
+// Reversed magma samples: low dirt is yellow and the highest level is purple.
+// `bg` is the cell tint at its lower edge; `dot` is the dot colour.
+export const DIRT_LEVELS = {
+  1: { dot: [220, 166, 26], bg: [247, 205, 69] },
+  2: { dot: [199, 55, 62], bg: [222, 78, 79] },
+  3: { dot: [81, 18, 124], bg: [112, 49, 150] },
+};
 
 export const COLORS = {
   bg: rgb(246, 247, 249),
@@ -27,24 +40,23 @@ export const COLORS = {
   robotDark: rgb(12, 18, 25),
   robotHalo: rgb(224, 230, 236),
   robotShadow: rgb(145, 158, 178),
-  dry: rgb(147, 101, 10),
-  dryBg: rgb(252, 226, 147),
-  wet: rgb(25, 112, 174),
-  wetBg: rgb(197, 228, 249),
-  sticky: rgb(166, 77, 35),
-  stickyBg: rgb(248, 210, 183),
   obstacle: rgb(67, 73, 80),
-  obstacleDot: rgb(71, 85, 105),
+  panel: rgb(255, 255, 255),
+  panelSoft: rgb(248, 250, 252),
   panelLine: rgb(220, 227, 236),
   battery: rgb(30, 170, 91),
+  warning: rgb(217, 119, 6),
   danger: rgb(220, 38, 38),
   accent: rgb(43, 100, 179),
   accentSoft: rgb(228, 239, 253),
-  observation: rgb(201, 49, 63),
+  // Blue denotes an information boundary rather than map state, so it does not
+  // compete with the yellow-to-purple dirt scale.
+  observation: rgb(45, 105, 170),
   white: rgb(255, 255, 255),
 };
 
 const MONO_FONT = 'bold 14px Consolas, "Cascadia Mono", Menlo, monospace';
+const LABEL_FONT = 'bold 14px "Segoe UI", sans-serif';
 
 // ---------------------------------------------------------------------------
 // Primitive helpers mirroring pygame.draw semantics.
@@ -52,6 +64,10 @@ const MONO_FONT = 'bold 14px Consolas, "Cascadia Mono", Menlo, monospace';
 const rect = (x, y, w, h) => ({ x, y, w, h });
 const center = (r) => [r.x + r.w / 2, r.y + r.h / 2];
 const inflate = (r, dw, dh = dw) => rect(r.x - dw / 2, r.y - dh / 2, r.w + dw, r.h + dh);
+const union = (a, b) => {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return rect(x, y, Math.max(a.x + a.w, b.x + b.w) - x, Math.max(a.y + a.h, b.y + b.h) - y);
+};
 
 function roundRectPath(ctx, r, radius) {
   const radii = Array.isArray(radius) ? radius : [radius];
@@ -120,6 +136,22 @@ function centeredText(ctx, text, r, color, font = MONO_FONT) {
   ctx.fillText(text, cx, cy + 1);
 }
 
+// pygame-style dashed outline (draw_dashed_rect): 2px segments along each edge.
+function dashedRect(ctx, r, color, dash = 10, gap = 6) {
+  const right = r.x + r.w, bottom = r.y + r.h;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineCap = "butt";
+  ctx.beginPath();
+  for (let x = r.x; x < right; x += dash + gap) {
+    for (const y of [r.y, bottom]) { ctx.moveTo(x, y); ctx.lineTo(Math.min(x + dash, right), y); }
+  }
+  for (let y = r.y; y < bottom; y += dash + gap) {
+    for (const x of [r.x, right]) { ctx.moveTo(x, y); ctx.lineTo(x, Math.min(y + dash, bottom)); }
+  }
+  ctx.stroke();
+}
+
 const offset = (value, r) => Math.round((value * r.w) / ICON_REF_SIZE);
 const scaled = (value, r, minimum = 1) => Math.max(minimum, offset(value, r));
 
@@ -148,11 +180,13 @@ function drawBattery(ctx, [cx, cy], bodyWidthRaw, outline = COLORS.dockLine, fil
   polygon(ctx, shape.map(([fx, fy]) => [bolt.x + fx * bolt.w, bolt.y + fy * bolt.h]), COLORS.white);
 }
 
-function drawDock(ctx, r) {
+function drawDock(ctx, r, occupied = false) {
   const radius = scaled(9, r, 3);
   fillRect(ctx, r, COLORS.dock, radius);
   strokeRect(ctx, r, COLORS.dockLine, scaled(2, r), radius);
-  drawBattery(ctx, center(r), r.w * 0.58);
+  const [cx, cy] = center(r);
+  drawBattery(ctx, [cx, cy - scaled(5, r)], r.w * 0.58);
+  if (r.w >= 50 && !occupied) centeredText(ctx, "DOCK", rect(r.x, r.y + r.h - 20, r.w, 18), COLORS.dockLine, LABEL_FONT);
 }
 
 // Keeps the charging station recognisable while the robot covers it.
@@ -162,7 +196,7 @@ function drawDockBadge(ctx, r) {
   fillRect(ctx, badge, COLORS.white, 4);
   strokeRect(ctx, badge, COLORS.dockLine, 1, 4);
   drawBattery(ctx, [badge.x + 11, badge.y + 10], 14);
-  centeredText(ctx, "DOCK", rect(badge.x + 23, badge.y, badge.w - 26, 20), COLORS.dockLine, 'bold 14px "Segoe UI", sans-serif');
+  centeredText(ctx, "DOCK", rect(badge.x + 23, badge.y, badge.w - 26, 20), COLORS.dockLine, LABEL_FONT);
 }
 
 function drawObstacle(ctx, r) {
@@ -178,32 +212,54 @@ function drawRobot(ctx, r, { shadow = true, centerOverride = null } = {}) {
   if (shadow) circle(ctx, [cx + 2, cy + 4], radius + 3, COLORS.robotShadow);
   circle(ctx, [cx, cy], radius + scaled(4, r), COLORS.robotHalo);
   circle(ctx, [cx, cy], radius, COLORS.robot);
-  circle(ctx, [cx, cy], scaled(5, r, 2), rgb(242, 246, 250));
   ring(ctx, [cx, cy], radius, COLORS.robotDark, scaled(3, r));
+  circle(ctx, [cx, cy], scaled(5, r, 2), rgb(242, 246, 250));
 }
+
+// draw_dirt_tint: a vertical gradient from a light tint (42% of the colour) at
+// the top to the level colour at the bottom, eased with amount ** 0.85.
+// Gradients are built in tile-local coordinates and cached per context/size.
+const tintCache = new WeakMap();
+function dirtTint(ctx, level, height) {
+  let cache = tintCache.get(ctx);
+  if (!cache) { cache = new Map(); tintCache.set(ctx, cache); }
+  const id = `${level}:${height}`;
+  if (!cache.has(id)) {
+    const end = DIRT_LEVELS[level].bg;
+    const start = end.map((channel) => Math.round(255 - (255 - channel) * 0.42));
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    for (let i = 0; i <= 8; i++) {
+      const amount = (i / 8) ** 0.85;
+      gradient.addColorStop(i / 8, rgb(...start.map((a, k) => Math.round(a + (end[k] - a) * amount))));
+    }
+    cache.set(id, gradient);
+  }
+  return cache.get(id);
+}
+
+// Central dot clusters: more dots for a higher level. The pattern is fixed so
+// screenshots and recordings are reproducible.
+const DIRT_DOTS = {
+  1: [[-12, -8], [10, -12], [-3, 9]],
+  2: [[-14, -13], [5, -15], [15, -4], [-8, -2], [-16, 10], [7, 13]],
+  3: [[-16, -15], [-3, -17], [11, -13], [-11, -6], [4, -3], [18, 1], [-18, 8], [-5, 10], [9, 12], [1, 19]],
+};
 
 function drawDirt(ctx, r, level) {
   const radius = scaled(10, r, 3);
-  const [cx, cy] = center(r);
-  if (level === 1) {
-    fillRect(ctx, r, COLORS.dryBg, radius);
-    for (const [px, py, dot] of [[0.3, 0.38, 6], [0.55, 0.3, 4], [0.67, 0.55, 5], [0.43, 0.66, 3]]) {
-      circle(ctx, [r.x + Math.floor(r.w * px), r.y + Math.floor(r.h * py)], scaled(dot, r), COLORS.dry);
-    }
-  } else if (level === 2) {
-    fillRect(ctx, r, COLORS.wetBg, radius);
-    const drop = [[0, -15], [-12, 4], [0, 17], [12, 4]];
-    polygon(ctx, drop.map(([dx, dy]) => [cx + offset(dx, r), cy + offset(dy, r)]), COLORS.wet);
-    circle(ctx, [cx, cy + offset(5, r)], scaled(12, r), COLORS.wet);
-    circle(ctx, [cx - offset(4, r), cy + offset(1, r)], scaled(3, r), COLORS.white);
-  } else if (level >= 3) {
-    fillRect(ctx, r, COLORS.stickyBg, radius);
-    const blob = [[-15, -5], [-6, -17], [12, -12], [17, 4], [5, 16], [-14, 11]];
-    polygon(ctx, blob.map(([dx, dy]) => [cx + offset(dx, r), cy + offset(dy, r)]), COLORS.sticky);
-    circle(ctx, [cx + offset(4, r), cy - offset(4, r)], scaled(3, r), COLORS.white);
-  } else {
+  const clamped = Math.max(0, Math.min(3, Math.round(level)));
+  if (clamped === 0) {
     fillRect(ctx, r, COLORS.tile, radius);
+    return;
   }
+  ctx.save();
+  ctx.translate(r.x, r.y);
+  fillRect(ctx, rect(0, 0, r.w, r.h), dirtTint(ctx, clamped, r.h), radius);
+  ctx.restore();
+  const [cx, cy] = center(r);
+  const dotColor = rgb(...DIRT_LEVELS[clamped].dot);
+  const dotRadius = scaled(clamped === 1 ? 3 : 4, r, 2);
+  for (const [dx, dy] of DIRT_DOTS[clamped]) circle(ctx, [cx + offset(dx, r), cy + offset(dy, r)], dotRadius, dotColor);
 }
 
 function drawBoom(ctx, baseRect, phase) {
@@ -258,17 +314,22 @@ function drawCollision(ctx, r, phase) {
 
 const sameCell = (a, b) => Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
 
-// The gym's outer margin; also leaves room for BUMP badges drawn past the edge.
+// The gym's axis gutter; also leaves room for BUMP badges drawn past the edge.
 export const BOARD_MARGIN = 24;
+
+// The nine local status features (the robot cell first), as in the gym.
+const LOCAL_OFFSETS = [[0, 0], [-1, 0], [0, 1], [1, 0], [0, -1], [-1, -1], [-1, 1], [1, 1], [1, -1]];
 
 export function boardSize(state) {
   const rows = state.grid.length;
   const cols = state.grid[0]?.length || 1;
+  const cell = cellSizeFor(rows, cols);
   return {
     rows,
     cols,
-    width: cols * CELL_SIZE + BOARD_MARGIN * 2,
-    height: rows * CELL_SIZE + BOARD_MARGIN * 2,
+    cell,
+    width: cols * cell + BOARD_MARGIN * 2,
+    height: rows * cell + BOARD_MARGIN * 2,
   };
 }
 
@@ -282,6 +343,10 @@ function isInterpolating(state, progress) {
   );
 }
 
+// Grids above 20 cells label 1 and every fifth line; scaled down in a browser,
+// a number on every 28px cell would be unreadable.
+const showAxisLabel = (index, count) => count <= 20 || index === 1 || index % 5 === 0;
+
 /**
  * Draws the board with its top-left grid cell at (0, 0) in gym pixel units.
  * `robotProgress` and `effectPhase` match the gym's robot_progress and
@@ -289,26 +354,26 @@ function isInterpolating(state, progress) {
  * which read as noise in still snapshots.
  */
 export function drawBoard(ctx, state, { robotProgress = 1, effectPhase = 1, showEffects = true } = {}) {
-  const { rows, cols } = boardSize(state);
+  const { rows, cols, cell } = boardSize(state);
   const meta = state.render || {};
   const robotPos = state.robot_pos;
   const previousPos = Array.isArray(meta.previous_robot_pos) ? meta.previous_robot_pos : null;
   const obstacles = new Set((state.obstacles || []).map(([row, col]) => `${row},${col}`));
-  const cellRect = ([row, col]) => rect((col - 1) * CELL_SIZE, (row - 1) * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+  const cellRect = ([row, col]) => rect((col - 1) * cell, (row - 1) * cell, cell, cell);
   const interpolating = isInterpolating(state, robotProgress);
-  const heading =
-    previousPos && robotPos ? [robotPos[1] - previousPos[1], robotPos[0] - previousPos[0]] : null;
+  const observed = new Set(robotPos ? LOCAL_OFFSETS.map(([dr, dc]) => `${robotPos[0] + dr},${robotPos[1] + dc}`) : []);
 
-  const gridW = cols * CELL_SIZE;
-  const gridH = rows * CELL_SIZE;
+  const gridW = cols * cell;
+  const gridH = rows * cell;
   const boardBg = rect(-2, -2, gridW + 4, gridH + 4);
   fillRect(ctx, rect(boardBg.x, boardBg.y + 4, boardBg.w, boardBg.h), rgba(15, 23, 42, 24), 16);
   fillRect(ctx, boardBg, COLORS.board, 16);
   strokeRect(ctx, boardBg, COLORS.panelLine, 1, 16);
 
-  for (let col = 1; col <= cols; col++) centeredText(ctx, String(col), rect((col - 1) * CELL_SIZE, -24, CELL_SIZE, 24), COLORS.muted);
-  for (let row = 1; row <= rows; row++) centeredText(ctx, String(row), rect(-24, (row - 1) * CELL_SIZE, 24, CELL_SIZE), COLORS.muted);
+  for (let col = 1; col <= cols; col++) if (showAxisLabel(col, cols)) centeredText(ctx, String(col), rect((col - 1) * cell, -BOARD_MARGIN, cell, BOARD_MARGIN), COLORS.muted);
+  for (let row = 1; row <= rows; row++) if (showAxisLabel(row, rows)) centeredText(ctx, String(row), rect(-BOARD_MARGIN, (row - 1) * cell, BOARD_MARGIN, cell), COLORS.muted);
 
+  const observationTint = rgba(45, 105, 170, 14);
   for (let row = 1; row <= rows; row += 1) {
     for (let col = 1; col <= cols; col += 1) {
       const pos = [row, col];
@@ -317,17 +382,17 @@ export function drawBoard(ctx, state, { robotProgress = 1, effectPhase = 1, show
       fillRect(ctx, r, (row + col) % 2 === 0 ? COLORS.tileAlt : COLORS.tile, 11);
       const inner = inflate(r, -9);
       if (sameCell(pos, previousPos) && !sameCell(pos, robotPos)) fillRect(ctx, inner, COLORS.tileSeen, 10);
-      if (sameCell(pos, state.dock)) {
-        drawDock(ctx, inner);
-        if (!sameCell(pos, robotPos)) centeredText(ctx, "DOCK", rect(inner.x, inner.y + inner.h - 20, inner.w, 18), COLORS.dockLine, 'bold 14px "Segoe UI", sans-serif');
-      }
+      if (sameCell(pos, state.dock)) drawDock(ctx, inner, sameCell(pos, robotPos));
       else if (obstacles.has(`${row},${col}`)) drawObstacle(ctx, inner);
       else drawDirt(ctx, inner, state.grid[row - 1][col - 1]);
+      // A light information tint keeps the 3x3 field visible without obscuring
+      // the dirt-scale colours underneath it.
+      if (observed.has(`${row},${col}`)) fillRect(ctx, inner, observationTint);
       strokeRect(ctx, r, COLORS.grid, 1, 11);
       if (sameCell(pos, robotPos)) {
         strokeRect(ctx, inflate(r, -4), COLORS.accent, 3, 12);
         if (!interpolating) {
-          drawRobot(ctx, inner, { heading });
+          drawRobot(ctx, inner);
           if (sameCell(pos, state.dock)) drawDockBadge(ctx, inner);
         }
       }
@@ -362,24 +427,26 @@ export function drawBoard(ctx, state, { robotProgress = 1, effectPhase = 1, show
     ];
     line(ctx, start, end, COLORS.accentSoft, 8);
     line(ctx, start, moving, COLORS.accent, 3);
-    drawRobot(ctx, endRect, { centerOverride: moving, heading });
+    drawRobot(ctx, endRect, { centerOverride: moving });
   }
 
   // The same nine local features shown by the gym viewer, clipped to the map.
   if (robotPos) {
-    const top = Math.max(1, robotPos[0] - 1), bottom = Math.min(rows, robotPos[0] + 1);
-    const left = Math.max(1, robotPos[1] - 1), right = Math.min(cols, robotPos[1] + 1);
-    const view = rect((left - 1) * CELL_SIZE + 2, (top - 1) * CELL_SIZE + 2, (right - left + 1) * CELL_SIZE - 4, (bottom - top + 1) * CELL_SIZE - 4);
-    ctx.save(); ctx.setLineDash([10, 6]); ctx.strokeStyle = COLORS.observation; ctx.lineWidth = 2;
-    ctx.strokeRect(view.x, view.y, view.w, view.h); ctx.restore();
+    const visible = LOCAL_OFFSETS
+      .map(([dr, dc]) => [robotPos[0] + dr, robotPos[1] + dc])
+      .filter(([r, c]) => r >= 1 && r <= rows && c >= 1 && c <= cols);
+    const view = visible.slice(1).reduce((acc, pos) => union(acc, cellRect(pos)), cellRect(visible[0]));
+    dashedRect(ctx, inflate(view, -4), COLORS.observation, 9, 5);
   }
 }
 
-/** Same icons the gym draws in its side-panel legend. */
-export const LEGEND_ITEMS = ["dock", "robot", "dry", "clean", "wet", "obstacle", "sticky"];
-export const LEGEND_LABELS = { dock: "Charging dock", robot: "Robot", dry: "Dry dirt\n(Low: 1)", clean: "Clean", wet: "Wet dirt\n(Medium: 2)", obstacle: "Obstacle", sticky: "Sticky dirt\n(High: 3)" };
+/** The gym side panel's Map Key: these icons, then the dirt intensity scale. */
+export const LEGEND_ITEMS = ["dock", "robot", "obstacle"];
+export const LEGEND_LABELS = { dock: "Charging dock", robot: "Robot", obstacle: "Obstacle", clean: "Clean" };
+export const DIRT_SCALE_LABELS = [["Clean", ""], ["Dirt level", "1"], ["Dirt level", "2"], ["Dirt level", "3"]];
 
 export function drawLegendMarker(ctx, r, kind) {
+  // Reuse the grid drawers at legend size so each icon matches the board exactly.
   if (kind === "dock") {
     drawDock(ctx, r);
     return;
@@ -390,9 +457,26 @@ export function drawLegendMarker(ctx, r, kind) {
   } else if (kind === "obstacle") {
     drawObstacle(ctx, r);
   } else {
-    drawDirt(ctx, r, { clean: 0, dry: 1, wet: 2, sticky: 3 }[kind]);
+    drawDirt(ctx, r, { clean: 0, dirt_1: 1, dirt_2: 2, dirt_3: 3 }[kind] ?? 0);
   }
   strokeRect(ctx, r, COLORS.grid, 1, scaled(10, r, 3));
+}
+
+/** CSS form of the dirt scale: white, then the dot colour of levels 1, 2 and 3. */
+export const DIRT_SCALE_GRADIENT = `linear-gradient(to right, ${[[255, 255, 255], ...[1, 2, 3].map((l) => DIRT_LEVELS[l].dot)].map((c) => rgb(...c)).join(", ")})`;
+
+/** draw_dirt_scale: continuous heatmap with ticks at the discrete levels. */
+export function drawDirtScale(ctx, r) {
+  const stops = [[255, 255, 255], ...[1, 2, 3].map((level) => DIRT_LEVELS[level].dot)];
+  const gradient = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
+  stops.forEach((color, index) => gradient.addColorStop(index / 3, rgb(...color)));
+  ctx.fillStyle = gradient;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  strokeRect(ctx, r, COLORS.grid, 1, 5);
+  for (let index = 0; index < 4; index++) {
+    const x = r.x + Math.round((index * (r.w - 1)) / 3);
+    line(ctx, [x, r.y + r.h - 4], [x, r.y + r.h + 4], index >= 2 ? COLORS.white : COLORS.muted, 2);
+  }
 }
 
 export { rect };

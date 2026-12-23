@@ -11,6 +11,8 @@ export const JOURNAL_CONFIG = {
     away_charge_penalty: 10, alpha_1: 30, alpha_2: 40, alpha_3: 50, alpha_charge: 0.8,
     lambda_return: 2, low_battery_threshold: 25, reset_penalty: 600 },
 };
+// The gym benchmark runs static grids from 7x7 up to 50x50.
+export const MAX_GRID_SIZE = 50;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const key = (cell) => cell.join(",");
 const same = (a, b) => key(a) === key(b);
@@ -32,8 +34,8 @@ function integer(value, min, max, label) {
 }
 
 export function validateLayout(rows, cols, dock, obstacles) {
-  integer(rows, 2, 20, "Rows");
-  integer(cols, 2, 20, "Columns");
+  integer(rows, 2, MAX_GRID_SIZE, "Rows");
+  integer(cols, 2, MAX_GRID_SIZE, "Columns");
   const valid = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger) && inside(p, rows, cols);
   if (!valid(dock) || !Array.isArray(obstacles) || !obstacles.every(valid)) throw new Error("Dock and obstacle coordinates must be inside the grid.");
   const blocked = new Set(obstacles.map(key));
@@ -50,7 +52,19 @@ export function validateLayout(rows, cols, dock, obstacles) {
 
 function randomLayout(rows, cols, dock, count, random) {
   integer(count, 0, rows * cols - 1, "Obstacles");
-  // Grow a connected free region, including for dense maps.
+  // As in the gym (utils/layouts.random_layout): try direct random subsets
+  // first, then grow a connected free region for dense maps.
+  const candidates = [];
+  for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) if (!same([r, c], dock)) candidates.push([r, c]);
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const pool = [...candidates];
+    for (let i = 0; i < count; i++) {
+      const j = i + Math.floor(random() * (pool.length - i));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const blocked = pool.slice(0, count).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    try { validateLayout(rows, cols, dock, blocked); return blocked; } catch { /* Disconnected; try again. */ }
+  }
   const free = new Set([key(dock)]), frontier = new Map(neighbors(dock, rows, cols).map((p) => [key(p), p]));
   while (free.size < rows * cols - count) {
     const choices = [...frontier.values()];
@@ -70,7 +84,7 @@ export function normalizeConfig(input = {}) {
     if (input[name] !== undefined && (!input[name] || typeof input[name] !== "object" || Array.isArray(input[name]))) throw new Error(`${name} must be an object.`);
     config[name] = { ...JOURNAL_CONFIG[name], ...input[name] };
   }
-  integer(config.grid_rows, 2, 20, "Rows"); integer(config.grid_cols, 2, 20, "Columns");
+  integer(config.grid_rows, 2, MAX_GRID_SIZE, "Rows"); integer(config.grid_cols, 2, MAX_GRID_SIZE, "Columns");
   integer(config.battery_capacity, 1, 100000, "Battery capacity"); integer(config.charge_amount, 1, 100000, "Charge amount");
   integer(config.max_steps, 1, 1000000, "Max steps");
   if (!["fixed", "random"].includes(config.obstacle.mode)) throw new Error("Obstacle mode must be fixed or random.");
@@ -81,7 +95,7 @@ export function normalizeConfig(input = {}) {
   }
   const probability = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
   if (!probability(config.p_move) || ![0, 1, 2, 3].every((i) => probability(config.dirt_dynamics[`rho${i}`]))) throw new Error("Move and dirt probabilities must be between 0 and 1.");
-  if (config.dirt_dynamics.rho3 !== 0) throw new Error("rho3 must be zero (sticky dirt is the highest level).");
+  if (config.dirt_dynamics.rho3 !== 0) throw new Error("rho3 must be zero (dirt level 3 is the highest level).");
   const probs = [0, 1, 2, 3].map((i) => config.initial_dirt_probs[`q${i}`]);
   if (!probs.every(probability) || Math.abs(probs.reduce((a, b) => a + b, 0) - 1) > 1e-8) throw new Error("Initial dirt probabilities must sum to 1.");
   for (const [name, value] of Object.entries(config.rewards)) if (!Number.isFinite(value)) throw new Error(`Invalid reward: ${name}.`);

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchAlgorithms, fetchSnapshots } from "../api.js";
-import SimBoard, { BoardLegend } from "./SimBoard.jsx";
+import SimBoard, { BoardLegend, DirtScale } from "./SimBoard.jsx";
 
 const MODEL_SEEDS = [12345, 12346, 12347, 12348, 12349];
 // Columns are time steps; the first column is the shared starting environment.
@@ -121,6 +121,7 @@ export default function SnapshotArena() {
       ) : (
         <div className={`snapshot-panel ${loading ? "is-loading" : ""}`} aria-busy={loading}>
           <BoardLegend />
+          <DirtScale compact />
           {loading && !result ? <div className="snapshot-status">{t("arena.snapshots.loading")}</div> : null}
           {result ? <SnapshotMatrix result={result} /> : null}
           {loading && result ? <div className="snapshot-status overlay">{t("arena.snapshots.loading")}</div> : null}

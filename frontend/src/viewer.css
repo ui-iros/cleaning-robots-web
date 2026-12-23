@@ -91,10 +91,10 @@ body:has(.tk-viewer) { background: #f6f7f9; }
 .viewer-map { min-width: 0; }
 .tk-board { width: 100%; aspect-ratio: 1; }
 .tk-canvas { display: block; width: 100%; height: 100%; }
-.observation-key { display: flex; align-items: flex-start; gap: 12px; color: #c9313f; padding: 2px 24px 20px; }
+.observation-key { display: flex; align-items: flex-start; gap: 12px; color: #2d69aa; padding: 2px 24px 20px; }
 .observation-key strong { font-size: 18px; }
 .observation-key p { margin: 4px 0 0; font-weight: 600; color: #434f61; }
-.dashed-key { border: 2px dashed #c9313f; width: 32px; height: 22px; flex-shrink: 0; margin-top: 2px; }
+.dashed-key { border: 2px dashed #2d69aa; width: 32px; height: 22px; flex-shrink: 0; margin-top: 2px; }
 .run-panel { background: white; border: 1px solid #d6deea; border-radius: 6px; padding: 17px; margin-top: 24px; min-height: 680px; align-self: start; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; border-bottom: 1px solid #d6deea; }
 .run-panel h2 { margin: 0; font-size: 18px; font-weight: 700; }
@@ -150,3 +150,6 @@ body:has(.tk-viewer) { background: #f6f7f9; }
   .layout-label { width: 100%; }.layout-label select { flex: 1; }.map-heading h1 { margin-top: 14px; }
   .speed-row { gap: 10px; }.controller-status { margin-top: 18px; }.observation-key { padding-bottom: 20px; }
 }
+.run-panel .dirt-scale { margin-top: 22px; }
+.editor-grid.is-dense { gap: 1px; max-width: min(640px, 100%); }
+.editor-grid.is-dense button { border-radius: 1px; font-size: 7px; line-height: 1; }

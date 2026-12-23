@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import SimBoard, { BoardLegend } from "./SimBoard.jsx";
+import SimBoard, { BoardLegend, DirtScale } from "./SimBoard.jsx";
 import { ALGORITHMS, loadPolicy } from "../sim/policies.js";
 import { createBenchmark } from "../sim/benchmark.js";
 import { ACTIONS } from "../sim/localSimulation.js";
@@ -137,7 +137,7 @@ export default function BenchmarkView({ config, seed, speed, layout, paused }) {
     <span className="reorder-announcement" role="status" aria-live="polite">{announcement}</span>
     {dragging && dragPosition && <div className="card-drag-preview" aria-hidden="true" style={{ left: Math.max(8, Math.min(dragPosition.x + 14, window.innerWidth - 100)), top: Math.max(8, Math.min(dragPosition.y + 14, window.innerHeight - 44)) }}>⠿ {dragging.toUpperCase()}</div>}
     {!!runs.length && <>
-      <div className="benchmark-legend"><h2>Map Key</h2><div className="legend-groups"><BoardLegend iconSize={24} items={["dry", "wet", "sticky"]} /><BoardLegend iconSize={24} items={["dock", "robot", "obstacle", "clean"]} /></div></div>
+      <div className="benchmark-legend"><h2>Map Key</h2><div className="legend-groups"><BoardLegend iconSize={24} /><DirtScale compact /></div></div>
       <details className="benchmark-results"><summary>Comparison table · {runs.length} algorithms · Step {stepCount}/{config.max_steps}</summary>
       <div className="benchmark-table-scroll"><table className="benchmark-table"><caption>Comparison for this seeded run</caption><thead><tr><th>Algorithm</th><th>Steps</th><th>Return</th><th>Dirt remaining</th><th>Dirty cells</th><th>Battery resets</th></tr></thead><tbody>{orderedRuns.map(({ algorithm, state, resets, remainingDirt }) => <tr key={algorithm}><th scope="row">{algorithm.toUpperCase()}{stepCount > 0 && state.episode_return === bestReturn && <span className="best-return"> Highest return</span>}</th><td>{state.step_count}</td><td>{state.episode_return.toFixed(1)}</td><td>{remainingDirt}</td><td>{state.grid.flat().filter((n) => n > 0).length}</td><td>{resets}</td></tr>)}</tbody></table></div>
       <p className="benchmark-note">This compares one episode per algorithm. Dynamic dirt can reappear; remaining dirt can exceed the starting amount.</p>
