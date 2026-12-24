@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { boardState, buildReplay, frameAt } from "../src/sim/replay.js";
+import { boardState, buildReplay, frameAt, trailAt, trailSteps } from "../src/sim/replay.js";
 
 const load = (size) => JSON.parse(readFileSync(new URL(`../public/replays/${size}.json`, import.meta.url)));
 
@@ -18,6 +18,23 @@ for (const size of [7, 14, 20, 25, 40, 50]) {
     }
   });
 }
+
+test("the trace covers about three seconds of playback, between 8 steps and three grid widths", () => {
+  assert.equal(trailSteps(7, 2), 8);
+  assert.equal(trailSteps(7, 10), 21);
+  assert.equal(trailSteps(14, 10), 30);
+  assert.equal(trailSteps(20, 1000), 60);
+  assert.equal(trailSteps(50, 50), 150);
+  assert.equal(trailSteps(50, 1000), 150);
+});
+
+test("the trace holds the latest moves, without stays and the carry back to the dock", () => {
+  // 3 columns: move, move, stay, emptied battery (carried to the dock), move, move.
+  const replay = { data: { cols: 3, steps: 6 }, run: { pos: [0, 1, 2, 2, 0, 1, 4], depletions: [4] } };
+  assert.deepEqual(trailAt(replay, 0, 8), []);
+  assert.deepEqual(trailAt(replay, 6, 10), [[[1, 1], [1, 2]], [[1, 2], [1, 3]], [[1, 1], [1, 2]], [[1, 2], [2, 2]]]);
+  assert.deepEqual(trailAt(replay, 6, 2), [[[1, 1], [1, 2]], [[1, 2], [2, 2]]]);
+});
 
 test("a frame converts to the board state that the 7x7 renderer draws", () => {
   const data = load(14), run = data.runs[0], replay = buildReplay(data, run);

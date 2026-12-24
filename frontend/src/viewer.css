@@ -79,10 +79,11 @@ body:has(.tk-viewer) { background: #f6f7f9; }
 .tk-viewer .grid-picker button { border-radius: 0; margin-left: -1px; }
 .tk-viewer .grid-picker button:first-child { margin-left: 0; border-radius: 3px 0 0 3px; }
 .tk-viewer .grid-picker button:last-child { border-radius: 0 3px 3px 0; }
+.tk-viewer .trace-toggle[aria-pressed="true"] { color: #245da5; background: #e4effd; border-color: #7d9dc6; font-weight: 700; }
 .tk-viewer .grid-picker button[aria-pressed="true"] { color: #245da5; background: #e4effd; border-color: #7d9dc6; position: relative; font-weight: 700; }
 .replay-view .main-row .inline-label select { width: 125px; }
-.replay-timeline { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
-.replay-timeline input { flex: 1; min-width: 0; accent-color: #2b64b3; }
+.replay-timeline { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 10px; }
+.replay-timeline input { flex: 1 1 180px; min-width: 0; accent-color: #2b64b3; }
 .replay-step { min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; color: #434f61; }
 .replay-view { max-width: 1024px; margin: 0 auto; }
 .replay-view.is-compare { max-width: 1200px; }

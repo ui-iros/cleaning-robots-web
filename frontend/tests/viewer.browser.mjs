@@ -94,6 +94,29 @@ try {
     await page.screenshot({ path: join(screenshots, `replay-${size}-${width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 1100, height: 1100 });
+  // The trace is off by default, only adds lines while on, and switching it off restores the board.
+  const trace = page.getByRole("button", { name: /^Trace/ });
+  const boards = () => view.locator("canvas.tk-canvas").evaluateAll((nodes) => nodes.map((node) => node.toDataURL()));
+  for (const mode of ["ppo", "all"]) {
+    await algorithm.selectOption(mode);
+    for (const size of [7, 50]) {
+      await load(size);
+      await page.getByLabel("Timeline", { exact: true }).fill("300");
+      assert.equal(await trace.getAttribute("aria-pressed"), "false");
+      assert.equal(await trace.innerText(), "Trace: Off");
+      const plain = await boards();
+      assert.equal(plain.length, mode === "all" ? 6 : 1);
+      await trace.click();
+      assert.equal(await trace.getAttribute("aria-pressed"), "true");
+      assert.equal(await trace.innerText(), "Trace: On");
+      const traced = await boards();
+      assert.ok(traced.every((image, index) => image !== plain[index]), `${mode} ${size}: the trace is drawn`);
+      await page.screenshot({ path: join(screenshots, `replay-trace-${mode}-${size}.png`), fullPage: true });
+      await trace.click();
+      assert.deepEqual(await boards(), plain, `${mode} ${size}: off is the plain board again`);
+    }
+  }
+  await algorithm.selectOption("ppo");
   await load(7);
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   const replayStep = page.locator(".replay-step");

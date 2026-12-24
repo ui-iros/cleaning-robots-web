@@ -317,6 +317,29 @@ function drawCollision(ctx, r, phase) {
   centeredText(ctx, "BUMP", badge, COLORS.danger);
 }
 
+// Trace of the latest moves, older ones fainter. The fade uses solid colours, not
+// transparency, so that joints and cells crossed twice do not turn darker.
+const TRAIL_FROM = [184, 205, 234];
+const TRAIL_TO = [43, 100, 179];
+
+function drawTrail(ctx, moves, cell, cellRect) {
+  const bands = Math.min(8, moves.length);
+  ctx.save();
+  // A thin line: a twelfth of a cell, but at least 2 screen pixels where a large grid is scaled down.
+  ctx.lineWidth = Math.max(cell / 12, 2 / ctx.getTransform().a);
+  ctx.lineCap = "round";
+  for (let band = 0; band < bands; band++) {
+    ctx.strokeStyle = rgb(...TRAIL_FROM.map((from, k) => Math.round(from + ((TRAIL_TO[k] - from) * (band + 1)) / bands)));
+    ctx.beginPath();
+    for (const [from, to] of moves.slice(Math.floor((band * moves.length) / bands), Math.floor(((band + 1) * moves.length) / bands))) {
+      ctx.moveTo(...center(cellRect(from)));
+      ctx.lineTo(...center(cellRect(to)));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------------------
 // Board.
 
@@ -369,6 +392,8 @@ export function drawBoard(ctx, state, { robotProgress = 1, effectPhase = 1, show
   const obstacles = new Set((state.obstacles || []).map(([row, col]) => `${row},${col}`));
   const cellRect = ([row, col]) => rect((col - 1) * cell, (row - 1) * cell, cell, cell);
   const interpolating = isInterpolating(state, robotProgress);
+  // While a move is being animated its own line is drawn further down.
+  const trail = (interpolating ? state.trail?.slice(0, -1) : state.trail) || [];
   const observed = new Set(robotPos ? LOCAL_OFFSETS.map(([dr, dc]) => `${robotPos[0] + dr},${robotPos[1] + dc}`) : []);
 
   const gridW = cols * cell;
@@ -399,7 +424,7 @@ export function drawBoard(ctx, state, { robotProgress = 1, effectPhase = 1, show
       strokeRect(ctx, r, COLORS.grid, 1, 11);
       if (sameCell(pos, robotPos)) {
         strokeRect(ctx, inflate(r, -4), COLORS.accent, 3, 12);
-        if (!interpolating) {
+        if (!interpolating && !trail.length) {
           drawRobot(ctx, inner);
           if (sameCell(pos, state.dock)) drawDockBadge(ctx, inner);
         }
@@ -423,6 +448,16 @@ export function drawBoard(ctx, state, { robotProgress = 1, effectPhase = 1, show
       else if (targetCol > cols) collisionRect.x = current.x + current.w - 4 - current.w / 2;
     }
     drawCollision(ctx, collisionRect, effectPhase);
+  }
+
+  if (trail.length) {
+    drawTrail(ctx, trail, cell, cellRect);
+    // The robot goes on top of its trace.
+    if (!interpolating && robotPos) {
+      const inner = inflate(cellRect(robotPos), -9);
+      drawRobot(ctx, inner);
+      if (sameCell(robotPos, state.dock)) drawDockBadge(ctx, inner);
+    }
   }
 
   if (interpolating) {

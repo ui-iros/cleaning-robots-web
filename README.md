@@ -13,6 +13,7 @@ The published viewer runs entirely in the browser; no Python backend is required
 - **Grid size:** 7×7, 14×14, 20×20, 25×25, 40×40 or 50×50.
 - **Algorithm:** one algorithm with its Run Status, or all six side by side. Each trained policy uses the best of 10 training seeds and samples its actions (DQN: greedy); Random is a random walk that never cleans or charges.
 - **Play, Reset, Final state:** play the episode at 2 to 1000 steps/s, or drag the timeline to any step.
+- **Trace (off by default):** draws the robot's latest moves, about 3 seconds of playback, from 8 steps up to three grid widths.
 
 ## Development
 

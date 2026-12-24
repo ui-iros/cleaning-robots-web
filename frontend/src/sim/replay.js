@@ -40,6 +40,22 @@ export function frameAt({ data, run, keys, offsets }, step) {
 // Action order of the recorded environment (CleaningRobots-v1): N, S, E, W, Clean, Charge, Stay.
 const ACTION_LABELS = ["North", "South", "East", "West", "Clean", "Charge", "Stay"];
 
+/** Steps the trace reaches back: about 3 s of playback, from 8 steps up to three grid widths. */
+export function trailSteps(grid, rate) {
+  return Math.min(3 * grid, Math.max(8, 3 * rate));
+}
+
+/** The moves of the last `length` steps, oldest first, as [from, to] cells. */
+export function trailAt({ data, run }, step, length) {
+  const cell = (index) => [Math.floor(index / data.cols) + 1, (index % data.cols) + 1];
+  const moves = [];
+  for (let n = Math.max(1, step - length + 1); n <= step; n++) {
+    // No line for a stay, nor for being carried to the dock on an empty battery.
+    if (run.pos[n] !== run.pos[n - 1] && !run.depletions.includes(n)) moves.push([cell(run.pos[n - 1]), cell(run.pos[n])]);
+  }
+  return moves;
+}
+
 /** The frame as the state object that the 7x7 board renderer draws. */
 export function boardState(replay, step) {
   const { data, run } = replay;
