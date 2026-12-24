@@ -12,189 +12,109 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ headless: true, channel: "msedge" });
-  const page = await browser.newPage({ viewport: { width: 1100, height: 1100 }, acceptDownloads: true });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 1100 } });
   const errors = [], external = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (request) => { if (/^https?:/.test(request.url()) && !request.url().startsWith("http://127.0.0.1:5182/")) external.push(request.url()); });
   await page.goto("http://127.0.0.1:5182/");
-  await page.locator(".tk-canvas").waitFor();
-  await page.screenshot({ path: join(screenshots, "desktop.png"), fullPage: true });
-  assert.equal(await page.title(), "CleaningRobots-v0 | Policy viewer");
-  assert.equal(await page.locator(".legend-item").count(), 3);
-  assert.equal(await page.locator(".run-panel .dirt-scale-labels li").count(), 4);
-  assert.equal(await page.getByRole("link", { name: /paper/i }).count(), 0);
-  const step = page.locator(".status-card").filter({ has: page.locator("dt", { hasText: /^Step$/ }) }).locator("dd");
-  // Only playback, algorithm and speed stay above the grid; everything else sits under Settings.
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  assert.deepEqual(await page.locator(".viewer-toolbar button:visible").allTextContents(), ["Play", "Step", "Reset", "Settings"]);
-  assert.equal(await page.locator(".viewer-toolbar select:visible").count(), 2, "Algorithm and Speed");
-  assert.equal(await page.getByLabel("Layout", { exact: true }).isVisible(), false);
-  assert.equal(await settings.getAttribute("aria-expanded"), "false");
-  await page.getByLabel("Speed", { exact: true }).selectOption("8");
-  await settings.click();
-  assert.equal(await settings.getAttribute("aria-expanded"), "true");
-  await page.getByLabel("Action", { exact: true }).selectOption("E");
-  await page.getByRole("button", { name: "Step", exact: true }).click();
-  assert.equal(await step.innerText(), "1/500");
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-  assert.equal(await step.innerText(), "0/500");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".status-card dd")[5].textContent !== "0/500");
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
-  const paused = await step.innerText();
-  await page.waitForTimeout(600);
-  assert.equal(await step.innerText(), paused);
-  await page.getByLabel("Layout", { exact: true }).selectOption("Random layout");
-  await page.getByLabel("Rows", { exact: true }).fill("4");
-  await page.getByLabel("Columns", { exact: true }).fill("5");
-  await page.getByLabel("Obstacles", { exact: true }).fill("3");
-  await page.getByRole("button", { name: "Apply & reset", exact: true }).click();
-  assert.equal(await page.locator(".map-heading p").innerText(), "Random layout");
-  // Export then import to verify Tkinter JSON compatibility through the actual UI.
-  const jsonDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save config", exact: true }).click();
-  const jsonPath = await (await jsonDownload).path();
-  const saved = JSON.parse(await readFile(jsonPath, "utf8"));
-  assert.equal(saved.environment, "CleaningRobots-v0");
-  assert.equal(saved.config.grid_rows, 4); assert.equal(saved.config.obstacle.count, 3);
-  await page.getByLabel("Layout", { exact: true }).selectOption("Custom layout");
-  await page.getByRole("button", { name: "Edit layout", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Clear", exact: true }).click();
-  await dialog.getByRole("button", { name: /^Row 1, column 2,/ }).click();
-  await dialog.getByRole("button", { name: /^Row 2, column 1,/ }).click();
-  await dialog.getByRole("button", { name: "Apply & reset", exact: true }).click();
-  assert.match(await dialog.getByRole("alert").innerText(), /reachable/);
-  await dialog.getByRole("button", { name: "Clear", exact: true }).click();
-  await dialog.getByRole("button", { name: "Dock", exact: true }).click();
-  await dialog.getByRole("button", { name: /^Row 2, column 2,/ }).click();
-  await dialog.getByRole("button", { name: "Obstacle", exact: true }).click();
-  await dialog.getByRole("button", { name: /^Row 3, column 3,/ }).click();
-  await dialog.getByRole("button", { name: "Apply & reset", exact: true }).click();
-  assert.equal(await page.locator(".map-heading p").innerText(), "Custom layout");
-  assert.equal(await page.locator(".status-card").filter({ hasText: "Position (row, col)" }).locator("dd").innerText(), "2, 2");
-  await page.locator("input[type=file]").setInputFiles({ name: "config.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(saved)) });
-  await page.waitForFunction(() => document.querySelector(".map-heading p").textContent === "Random layout");
-  assert.equal(await page.getByLabel("Rows", { exact: true }).inputValue(), "4");
-  await page.locator("input[type=file]").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"environment":"wrong"}') });
-  await page.getByRole("alert").waitFor();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-  const pngDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save PNG", exact: true }).click();
-  const png = await readFile(await (await pngDownload).path());
-  assert.equal(png.subarray(1, 4).toString(), "PNG");
-  // Every single-grid algorithm runs its exported trained policy.
-  await page.getByLabel("Action", { exact: true }).selectOption("Policy");
-  for (const algorithm of ["dqn", "ppo", "trpo", "a2c", "sac"]) {
-    await page.getByLabel("Algorithm", { exact: true }).selectOption(algorithm);
-    await page.waitForFunction(() => ![...document.querySelectorAll("button")].find((button) => button.textContent === "Step")?.disabled);
-    await page.getByRole("button", { name: "Step", exact: true }).click();
-    assert.equal(await step.innerText(), "1/500");
-    assert.equal(await page.locator(".controller-status strong").innerText(), `${algorithm.toUpperCase()} policy`);
-  }
-  await page.getByRole("button", { name: "Multi-grid benchmark", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".benchmark-card").length === 5);
-  await page.getByRole("button", { name: "Step all", exact: true }).click();
-  assert.equal(await page.locator(".benchmark-progress").innerText(), "Step 1/500");
-  await page.setViewportSize({ width: 1366, height: 768 });
-  const beforeReorder = await page.locator(".benchmark-card").evaluateAll((cards) => Object.fromEntries(cards.map((card) => [card.dataset.algorithm, card.querySelector(".benchmark-metrics").textContent])));
-  const grip = await page.getByRole("button", { name: "Move SAC grid", exact: true }).boundingBox();
-  const target = await page.locator('[data-algorithm="trpo"]').boundingBox();
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 2, target.y + 20, { steps: 12 });
-  await page.mouse.up();
-  assert.deepEqual(await page.locator(".benchmark-card h2").allTextContents(), ["DQN", "PPO", "SAC", "TRPO", "A2C"]);
-  assert.equal(await page.locator(".benchmark-progress").innerText(), "Step 1/500");
-  const afterReorder = await page.locator(".benchmark-card").evaluateAll((cards) => Object.fromEntries(cards.map((card) => [card.dataset.algorithm, card.querySelector(".benchmark-metrics").textContent])));
-  assert.deepEqual(afterReorder, beforeReorder, "Reordering must preserve each simulation's metrics");
-  await page.getByRole("button", { name: "Move SAC grid", exact: true }).press("ArrowRight");
-  assert.deepEqual(await page.locator(".benchmark-card h2").allTextContents(), ["DQN", "PPO", "TRPO", "SAC", "A2C"]);
-  await page.getByRole("button", { name: "Move SAC grid", exact: true }).press("ArrowLeft");
-  await page.screenshot({ path: join(screenshots, "benchmark-desktop.png"), fullPage: true });
-  await page.getByRole("button", { name: "Run to horizon", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector(".benchmark-heading .dirt-pill")?.textContent === "COMPLETE");
-  await page.locator(".benchmark-results > summary").click();
-  assert.equal(await page.locator(".benchmark-table tbody tr").count(), 5);
-  const rows = await page.locator(".benchmark-table tbody tr").allTextContents();
-  rows.forEach((row) => assert.match(row, /500/));
-  await page.getByRole("button", { name: "Reset benchmark", exact: true }).click();
-  assert.equal(await page.locator(".benchmark-progress").innerText(), "Step 0/500");
-  await page.getByRole("button", { name: "Single grid", exact: true }).click();
-  await page.getByRole("button", { name: "Multi-grid benchmark", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".benchmark-card").length === 5);
-  assert.deepEqual(await page.locator(".benchmark-card h2").allTextContents(), ["DQN", "PPO", "SAC", "TRPO", "A2C"], "Card ordering should persist across view switches");
-  for (const name of ["DQN", "TRPO", "A2C", "SAC"]) await page.getByRole("checkbox", { name, exact: true }).uncheck();
-  await page.waitForFunction(() => document.querySelectorAll(".benchmark-card").length === 1);
-  assert.equal(await page.locator(".benchmark-card h2").innerText(), "PPO");
-  await page.getByRole("checkbox", { name: "PPO", exact: true }).uncheck();
-  await page.getByText("Select at least one algorithm.", { exact: true }).waitFor();
-  await page.getByRole("checkbox", { name: "PPO", exact: true }).check();
-  await page.waitForFunction(() => document.querySelectorAll(".benchmark-card").length === 1);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: join(screenshots, "mobile.png"), fullPage: true });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Mobile must not overflow horizontally");
-  assert.deepEqual(errors, []); assert.deepEqual(external, []);
-  await page.getByRole("button", { name: "Single grid", exact: true }).click();
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Single-grid mobile must not overflow horizontally");
-  // Large grids: recorded episodes of the trained policies for 14x14 to 50x50.
-  await page.setViewportSize({ width: 1100, height: 1100 });
-  await page.getByRole("button", { name: "Large grids", exact: true }).click();
-  // One algorithm uses the same board, status panel and legend as the 7x7 view.
   const view = page.locator(".replay-view");
   await view.locator(".viewer-map .tk-canvas").waitFor();
+  // One page only: the replay page, with 7x7 next to the large grids and every model on CleaningRobots-v1.
+  assert.equal(await page.title(), "CleaningRobots-v1 | Policy viewer");
+  for (const name of ["Single grid", "Multi-grid benchmark", "Large grids"]) assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0);
+  assert.deepEqual(await page.locator(".grid-picker button").allTextContents(), ["7\u00d77", "14\u00d714", "20\u00d720", "25\u00d725", "40\u00d740", "50\u00d750"]);
+  assert.equal(await page.getByRole("button", { name: "7\u00d77", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await view.locator(".map-heading h1").innerText(), "CleaningRobots-v1");
   assert.equal(await view.locator(".legend-item").count(), 3);
   assert.equal(await view.locator(".dirt-scale-labels li").count(), 4);
   assert.equal(await view.locator(".observation-key").count(), 1);
-  const panelValue = (label) => view.locator(".status-card").filter({ has: page.locator("dt", { hasText: new RegExp(`^${label}$`) }) }).locator("dd");
+  const panelValue = (label) => view.locator(".status-card").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
   const algorithm = page.getByLabel("Replay algorithm", { exact: true });
   assert.equal(await algorithm.inputValue(), "ppo");
-  for (const size of [14, 50]) {
+  assert.deepEqual(await algorithm.locator("option").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC", "Random", "All six"]);
+  const load = async (size) => {
     const data = JSON.parse(await readFile(new URL(`../public/replays/${size}.json`, import.meta.url), "utf8"));
     await page.getByRole("button", { name: `${size}\u00d7${size}`, exact: true }).click();
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
     await page.waitForFunction((label) => document.querySelector(".replay-step")?.textContent === label, `Step 0 / ${data.steps.toLocaleString("en-US")}`);
     await page.getByRole("button", { name: "Final state", exact: true }).click();
-    const { final } = data.runs[0];
-    assert.equal(await panelValue("Dirt left").innerText(), `${final.dirtPct.toFixed(1)}%`);
-    assert.equal(await panelValue("Battery ran out").innerText(), `${final.depletions}\u00d7`);
-    assert.equal(await panelValue("Episode Return").innerText(), final.episodeReturn.toFixed(1));
-    await page.screenshot({ path: join(screenshots, `replay-single-${size}.png`), fullPage: true });
+    return data;
+  };
+  const colour = (locator) => locator.evaluate((node) => getComputedStyle(node).color);
+  // The comparison widgets must reuse the colours of the single view, so read those first.
+  const WIDGETS = ["Last Action", "Position (row, col)", "Battery ran out", "Dirt left", "Battery", "Episode Return"];
+  const single = {};
+  for (const size of [7, 14, 50]) {
+    const { runs } = await load(size);
+    for (const id of ["ppo", "random"]) {
+      await algorithm.selectOption(id);
+      const { final } = runs.find((run) => run.algo === id);
+      assert.equal(await panelValue("Dirt left").innerText(), `${final.dirtPct.toFixed(1)}%`);
+      assert.equal(await panelValue("Battery ran out").innerText(), `${final.depletions}\u00d7`);
+      assert.equal(await panelValue("Episode Return").innerText(), final.episodeReturn.toFixed(1));
+      if (size === 7) {
+        single[id] = {};
+        for (const label of WIDGETS) single[id][label] = await colour(label === "Battery" ? view.locator(".battery-panel strong") : panelValue(label));
+      }
+      await page.screenshot({ path: join(screenshots, `replay-single-${size}-${id}.png`), fullPage: true });
+    }
+    assert.equal(await view.locator(".controller-status strong").innerText(), "Random policy");
+    assert.match(await view.locator(".controller-status small").innerText(), /Moves only/);
+    await algorithm.selectOption("ppo");
   }
   await algorithm.selectOption("all");
-  await page.waitForFunction(() => document.querySelectorAll(".replay-card canvas").length === 5);
-  await page.getByRole("button", { name: "14\u00d714", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector(".replay-step")?.textContent === "Step 0 / 2,000");
-  assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC"]);
+  await page.waitForFunction(() => document.querySelectorAll(".replay-card canvas").length === 6);
+  assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC", "Random"]);
+  for (const [width, size] of [[1100, 7], [1100, 14], [1100, 40], [920, 50], [390, 50]]) {
+    await page.setViewportSize({ width, height: 1100 });
+    const data = await load(size);
+    for (const run of data.runs) {
+      const card = page.locator(`.replay-card[data-algorithm="${run.algo}"]`);
+      assert.deepEqual(await card.locator("dt").allTextContents(), WIDGETS);
+      const values = await card.locator("dd").allTextContents();
+      const cell = run.pos[data.steps];
+      assert.equal(values[1], `${Math.floor(cell / data.cols) + 1}, ${(cell % data.cols) + 1}`);
+      assert.equal(values[2], `${run.final.depletions}\u00d7`);
+      assert.equal(values[3], `${run.final.dirtPct.toFixed(1)}%`);
+      assert.equal(values[5], run.final.episodeReturn.toFixed(1));
+      // Six equal boxes in two rows of three, with nothing cut off.
+      const boxes = await card.locator(".status-card").evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { x: Math.round(box.x), y: Math.round(box.y), width: box.width, height: box.height, clipped: node.scrollWidth > node.clientWidth };
+      }));
+      assert.equal(new Set(boxes.map((box) => box.x)).size, 3, "three columns");
+      assert.equal(new Set(boxes.map((box) => box.y)).size, 2, "two rows");
+      for (const side of ["width", "height"]) assert.ok(Math.max(...boxes.map((box) => box[side])) - Math.min(...boxes.map((box) => box[side])) <= 1, `equal ${side}`);
+      assert.ok(boxes.every((box) => !box.clipped), `${run.algo} ${size}x${size} at ${width}px is cut off`);
+      if (size === 7 && single[run.algo]) {
+        for (const [index, label] of WIDGETS.entries()) assert.equal(await colour(card.locator("dd").nth(index)), single[run.algo][label], `${run.algo} ${label}`);
+      }
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no horizontal overflow at ${width}px`);
+    await page.screenshot({ path: join(screenshots, `replay-${size}-${width}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1100, height: 1100 });
+  await load(7);
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
   const replayStep = page.locator(".replay-step");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".replay-step").textContent.startsWith("Step 0 "));
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.getByRole("button", { name: "Reset", exact: true }).click();
-  assert.equal(await replayStep.innerText(), "Step 0 / 2,000");
-  for (const size of [14, 40, 50]) {
-    const data = JSON.parse(await readFile(new URL(`../public/replays/${size}.json`, import.meta.url), "utf8"));
-    await page.getByRole("button", { name: `${size}×${size}`, exact: true }).click();
-    await page.waitForFunction((label) => document.querySelector(".replay-step")?.textContent === label, `Step 0 / ${data.steps.toLocaleString("en-US")}`);
-    await page.getByRole("button", { name: "Final state", exact: true }).click();
-    for (const run of data.runs) {
-      const card = page.locator(`.replay-card[data-algorithm="${run.algo}"]`);
-      assert.equal(await card.locator("dd").first().innerText(), `${run.final.dirtPct.toFixed(1)}%`);
-      assert.match(await card.locator(".benchmark-card-footer").innerText(), new RegExp(`ran out ${run.final.depletions}\\u00d7`));
-    }
-    await page.screenshot({ path: join(screenshots, `replay-${size}.png`), fullPage: true });
-  }
+  assert.equal(await replayStep.innerText(), "Step 0 / 500");
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Large grids must not overflow horizontally");
+  await page.screenshot({ path: join(screenshots, "mobile.png"), fullPage: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Mobile must not overflow horizontally");
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
-  // Loading failures must be visible rather than silently using random actions.
-  await page.route("**/policies/ppo.json", (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+  // A recording that fails to load must be visible and retryable.
+  await page.route("**/replays/7.json", (route) => route.fulfill({ status: 503, body: "Unavailable" }));
   await page.reload();
   await page.getByRole("alert").waitFor();
-  assert.equal(await page.getByRole("button", { name: "Step", exact: true }).isDisabled(), true);
-  await page.unroute("**/policies/ppo.json");
-  await page.getByRole("button", { name: "Retry policy", exact: true }).click();
-  await page.waitForFunction(() => ![...document.querySelectorAll("button")].find((button) => button.textContent === "Step")?.disabled);
-  console.log(`Browser checks passed: manual/playback, config, 5 trained policies, 5-grid benchmark to horizon, algorithm selection, PNG, mobile, no backend requests. Screenshots: ${screenshots}`);
+  assert.equal(await page.getByRole("button", { name: "Play", exact: true }).isDisabled(), true);
+  await page.unroute("**/replays/7.json");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await view.locator(".viewer-map .tk-canvas").waitFor();
+  console.log(`Browser checks passed: one replay page, 7x7 to 50x50 on v1, single and all-six views, playback, mobile, load error. Screenshots: ${screenshots}`);
 } finally {
   await browser?.close(); await server.close();
 }

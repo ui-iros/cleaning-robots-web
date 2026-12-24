@@ -5,10 +5,10 @@ import { boardState, buildReplay, frameAt } from "../src/sim/replay.js";
 
 const load = (size) => JSON.parse(readFileSync(new URL(`../public/replays/${size}.json`, import.meta.url)));
 
-for (const size of [14, 20, 25, 40, 50]) {
+for (const size of [7, 14, 20, 25, 40, 50]) {
   test(`${size}x${size} replays end on the evaluated result`, () => {
     const data = load(size);
-    assert.deepEqual(data.runs.map((run) => run.algo), ["ppo", "trpo", "a2c", "dqn", "sac"]);
+    assert.deepEqual(data.runs.map((run) => run.algo), ["ppo", "trpo", "a2c", "dqn", "sac", "random"]);
     for (const run of data.runs) {
       const end = frameAt(buildReplay(data, run), data.steps);
       // Dirt is stored in 240 steps per cell, so allow the rounding of the evaluated value plus that error.

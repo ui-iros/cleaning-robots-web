@@ -6,22 +6,13 @@
 
 A browser viewer based on the Tkinter UI in [cleaning-robots-gym](https://github.com/ui-iros/cleaning-robots-gym), including its map colors, icons, local observation boundary, Run Status panel, and Map Key.
 
-The published viewer runs entirely in the browser, including the trained **DQN, PPO, TRPO, A2C, and SAC** policies. The deterministic actors are exported from the existing v2 checkpoints (training seed 12345); no Python backend is required. Manual actions and a random baseline are also available. The Python backend and training code remain in `backend/` and `ml/` for separate local work.
+The published viewer runs entirely in the browser; no Python backend is required. It replays recorded episodes of the trained **PPO, TRPO, A2C, DQN, and SAC** policies, plus a random walk, on `CleaningRobots-v1`, the paper benchmark. The Python backend and training code remain in `backend/` and `ml/` for separate local work.
 
 ## Controls
 
-- **Journal benchmark:** original 7×7 layout, five obstacles, and journal parameters.
-- **Random layout:** configure rows, columns (2–20), obstacle count, and seed. Every free cell stays reachable from the dock.
-- **Custom layout:** use **Edit layout** to place obstacles, move the dock, or erase cells, then **Apply & reset**. Disconnected layouts are rejected.
-- **Environment settings:** configure battery, charge amount, horizon, move probability, and dirt rates in random/custom modes.
-- **Algorithm:** select DQN, PPO (default), TRPO, A2C, SAC, or Random. Changing algorithm resets the episode to the applied configuration and seed.
-- **Policy / manual action:** Policy runs the selected algorithm; Random uses uniformly random actions. Manual options are North, South, East, West, Stay, Clean, and Charge. Use Play/Pause, Step, Reset, and the speed slider (0.5–8 steps/s).
-- **Multi-grid benchmark:** run all five trained algorithms, or a selected subset, on independent grids with identical initial layout, dirt, battery, seed, and shared environment noise. Play/Pause, Step all, Run to horizon, and Reset benchmark advance every selected grid together. The comparison table reports steps, return, remaining dirt, dirty cells, and battery resets. This is one seeded episode per algorithm, not a multi-episode policy-quality evaluation.
-- **Arrange grids:** drag the grip beside an algorithm name to move its card, or focus the grip and use arrow keys. Ordering is remembered in your browser and also applied to the comparison table. Rearranging cards preserves the running simulations and their results.
-- **Load/Save config:** JSON uses the Tkinter export format: `environment`, `mode`, `seed`, and `config`. Save exports the applied configuration; pending form edits need Apply & reset first.
-- **Save PNG:** export the current map, status, and legend.
-
-The browser follows the gym's battery, cleaning, spontaneous dirt, movement, and reward rules. Its seeded PRNG is independent of NumPy: the same seed repeats a browser run, but does not produce identical random draws to Python. Reset returns to the applied configuration and seed. Battery depletion away from the dock returns the robot to the dock with the reset penalty; the run stops at the configured horizon.
+- **Grid size:** 7×7, 14×14, 20×20, 25×25, 40×40 or 50×50.
+- **Algorithm:** one algorithm with its Run Status, or all six side by side. Each trained policy uses the best of 10 training seeds and samples its actions (DQN: greedy); Random is a random walk that never cleans or charges.
+- **Play, Reset, Final state:** play the episode at 2 to 1000 steps/s, or drag the timeline to any step.
 
 ## Development
 

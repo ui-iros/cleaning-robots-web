@@ -1,18 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import SimBoard, { BoardLegend, DirtScale } from "./SimBoard.jsx";
-import RunPanel from "./RunPanel.jsx";
+import RunPanel, { StatusCards } from "./RunPanel.jsx";
 import { boardSize } from "../sim/gymRenderer.js";
 import { boardState, buildReplay } from "../sim/replay.js";
 
-const GRIDS = [14, 20, 25, 40, 50];
+const GRIDS = [7, 14, 20, 25, 40, 50];
 const RATES = [2, 10, 50, 200, 1000];
-const NAMES = { ppo: "PPO", trpo: "TRPO", a2c: "A2C", dqn: "DQN", sac: "SAC" };
+const NAMES = { ppo: "PPO", trpo: "TRPO", a2c: "A2C", dqn: "DQN", sac: "SAC", random: "Random" };
 
 const aspect = (state) => {
   const board = boardSize(state);
   return { aspectRatio: `${board.width} / ${board.height}` };
 };
 const dirtLeft = (replay, state) => `${(state.step_count === replay.data.steps ? replay.run.final.dirtPct : state.dirt_pct).toFixed(1)}%`;
+
+// Label, value and colour of each reading, shared by the single view and the comparison cards.
+function readings(replay, state) {
+  return {
+    action: ["Last Action", state.action_label, "blue"],
+    position: ["Position (row, col)", state.robot_pos.join(", "), ""],
+    ranOut: ["Battery ran out", `${state.depletions}×`, state.depletions ? "red" : "green"],
+    dirtLeft: ["Dirt left", dirtLeft(replay, state), "orange"],
+    battery: ["Battery", `${state.battery}/${state.battery_capacity}`, state.battery / state.battery_capacity <= 0.25 ? "red" : "green"],
+    episodeReturn: ["Episode Return", state.episode_return.toFixed(1), "blue"],
+  };
+}
 
 function Board({ replay, state, animate, rate, className }) {
   return <SimBoard state={state} style={aspect(state)} showLegend={false} animate={animate} showEffects={false} stepIntervalMs={1000 / rate} className={className} canvasClassName="tk-canvas" ariaLabel={`${NAMES[replay.run.algo]} map`} />;
@@ -23,13 +35,15 @@ function SingleRun({ replay, step, animate, rate }) {
   const state = useMemo(() => boardState(replay, step), [replay, step]);
   const { data, run } = replay;
   const status = step === data.steps ? "HORIZON" : state.depleted_now ? "RESET" : step ? "ACTIVE" : "READY";
+  const { action, position, ranOut, dirtLeft: left, episodeReturn } = readings(replay, state);
   const cards = [
-    ["Last Action", state.action_label, "blue"], ["Position (row, col)", state.robot_pos.join(", "), ""],
+    action, position,
     ["Dirty cells", state.dirty_cells, "orange"], ["Total dirt level", state.total_dirt.toFixed(1), "orange"],
-    ["Dirt left", dirtLeft(replay, state), "orange"], ["Battery ran out", `${state.depletions}×`, state.depletions ? "red" : "green"],
+    left, ranOut,
     ["Last Reward", state.reward.toFixed(1), state.reward < 0 ? "red" : "green"], ["Step", `${step}/${data.steps}`, ""],
-    ["Episode Return", state.episode_return.toFixed(1), "blue"],
+    episodeReturn,
   ];
+  const random = run.algo === "random";
   return <div className="viewer-stage">
     <div className="map-heading"><h1>CleaningRobots-v1</h1><div><strong>Full map</strong><span className="dirt-pill">DYNAMIC DIRT</span></div><p>Paper benchmark {data.grid}×{data.grid}</p></div>
     <div className="viewer-map">
@@ -37,18 +51,18 @@ function SingleRun({ replay, step, animate, rate }) {
       <div className="observation-key"><span className="dashed-key" /><div><strong>Local observation (3 × 3)</strong><p>Robot cell + 8 neighbors</p><p>Outside-grid neighbors: blocked</p><p>Faded dirt: less than level 1</p></div></div>
     </div>
     <RunPanel status={status} battery={state.battery} capacity={state.battery_capacity} cards={cards} atDock={state.robot_pos.join() === state.dock.join()}
-      controller={`${NAMES[run.algo]} policy`} note={`Trained checkpoint ${run.checkpoint} · seed ${run.seed}`} />
+      controller={`${NAMES[run.algo]} policy`} note={random ? "Moves only: never cleans or charges" : `Trained checkpoint ${run.checkpoint} · seed ${run.seed}`} />
   </div>;
 }
 
 function CompareCard({ replay, step, animate, rate }) {
   const state = useMemo(() => boardState(replay, step), [replay, step]);
   const { run } = replay;
+  const { action, position, ranOut, dirtLeft: left, battery, episodeReturn } = readings(replay, state);
   return <article className="benchmark-card replay-card" data-algorithm={run.algo} aria-label={`${NAMES[run.algo]} recorded episode`}>
-    <header><h2>{NAMES[run.algo]}</h2><span className="replay-source">{run.checkpoint} steps · seed {run.seed}</span></header>
+    <header><h2>{NAMES[run.algo]}</h2><span className="replay-source">{run.algo === "random" ? "moves only" : `${run.checkpoint} steps · seed ${run.seed}`}</span></header>
     <Board replay={replay} state={state} animate={animate} rate={rate} className="replay-board" />
-    <dl className="benchmark-metrics"><div><dt>Dirt left</dt><dd>{dirtLeft(replay, state)}</dd></div><div><dt>Battery</dt><dd>{state.battery}/{state.battery_capacity}</dd></div><div><dt>Return</dt><dd>{state.episode_return.toFixed(1)}</dd></div></dl>
-    <p className="benchmark-card-footer">{state.action_label} · Position {state.robot_pos.join(", ")} · Battery ran out {state.depletions}×</p>
+    <StatusCards cards={[action, position, ranOut, left, battery, episodeReturn]} />
   </article>;
 }
 
@@ -110,20 +124,20 @@ export default function ReplayView() {
   // Robot movement is animated like the 7x7 view; faster playback redraws without tweening.
   const animate = playing && rate <= 10;
 
-  return <section className={`replay-view ${algorithm === "all" ? "is-compare" : ""}`} aria-label="Large grids">
+  return <section className={`replay-view ${algorithm === "all" ? "is-compare" : ""}`} aria-label="Policy replays">
     <div className="toolbar-row main-row">
       <div className="grid-picker" role="group" aria-label="Grid size">{GRIDS.map((size) => <button key={size} aria-pressed={grid === size} onClick={() => setGrid(size)}>{size}×{size}</button>)}</div>
       <button className="primary" disabled={!current} onClick={toggle}>{playing ? "Pause" : "Play"}</button>
       <button disabled={!current} onClick={() => { setPlaying(false); setStep(0); }}>Reset</button>
       <button disabled={!current} onClick={() => { setPlaying(false); setStep(total); }}>Final state</button>
-      <label className="inline-label">Algorithm<select aria-label="Replay algorithm" value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{Object.entries(NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}<option value="all">All five</option></select></label>
+      <label className="inline-label">Algorithm<select aria-label="Replay algorithm" value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{Object.entries(NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}<option value="all">All six</option></select></label>
       <label className="inline-label">Speed<select aria-label="Replay speed" value={rate} onChange={(e) => setRate(Number(e.target.value))}>{RATES.map((value) => <option key={value} value={value}>{value} steps/s</option>)}</select></label>
     </div>
     <div className="replay-timeline">
       <input type="range" aria-label="Timeline" min="0" max={total} value={step} disabled={!current} onChange={(e) => { setPlaying(false); setStep(Number(e.target.value)); }} />
       <span className="replay-step">Step {step.toLocaleString("en-US")} / {total.toLocaleString("en-US")}</span>
     </div>
-    <p className="benchmark-description">Recorded episodes of the trained policies on the same initial map: the best of 10 training seeds per algorithm, sampled actions (DQN: greedy).</p>
+    <p className="benchmark-description">Recorded episodes of the trained policies on the same initial map: the best of 10 training seeds per algorithm, sampled actions (DQN: greedy). Random: one random walk that never cleans or charges.</p>
     {error && <p className="viewer-error" role="alert">{error} <button onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
     {!current && !error && <p role="status">Loading {grid}×{grid} episodes…</p>}
     {single && <SingleRun key={`${grid}-${algorithm}`} replay={single} step={step} animate={animate} rate={rate} />}
