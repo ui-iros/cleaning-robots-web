@@ -24,6 +24,15 @@ try {
   assert.equal(await page.locator(".run-panel .dirt-scale-labels li").count(), 4);
   assert.equal(await page.getByRole("link", { name: /paper/i }).count(), 0);
   const step = page.locator(".status-card").filter({ has: page.locator("dt", { hasText: /^Step$/ }) }).locator("dd");
+  // Only playback, algorithm and speed stay above the grid; everything else sits under Settings.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  assert.deepEqual(await page.locator(".viewer-toolbar button:visible").allTextContents(), ["Play", "Step", "Reset", "Settings"]);
+  assert.equal(await page.locator(".viewer-toolbar select:visible").count(), 2, "Algorithm and Speed");
+  assert.equal(await page.getByLabel("Layout", { exact: true }).isVisible(), false);
+  assert.equal(await settings.getAttribute("aria-expanded"), "false");
+  await page.getByLabel("Speed", { exact: true }).selectOption("8");
+  await settings.click();
+  assert.equal(await settings.getAttribute("aria-expanded"), "true");
   await page.getByLabel("Action", { exact: true }).selectOption("E");
   await page.getByRole("button", { name: "Step", exact: true }).click();
   assert.equal(await step.innerText(), "1/500");

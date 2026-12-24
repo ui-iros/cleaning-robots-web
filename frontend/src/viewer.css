@@ -9,8 +9,6 @@ body:has(.tk-viewer) { background: #f6f7f9; }
 .tk-viewer :focus-visible { outline: 2px solid #2b64b3; outline-offset: 3px; }
 .viewer-modes { display: flex; gap: 6px; margin: 0 0 15px; border-bottom: 1px solid #dce3ec; padding-bottom: 10px; }
 .viewer-modes button[aria-pressed="true"] { color: #245da5; background: #e4effd; border-color: #7d9dc6; }
-.algorithm-label { display: flex; align-items: center; gap: 8px; }
-.playback-row .algorithm-label select { width: 90px; }
 .policy-loading { color: #647084; font-size: 13px; }
 .tk-viewer.is-benchmark { max-width: 1440px; }
 .benchmark-view { padding-top: 12px; }
@@ -73,11 +71,13 @@ body:has(.tk-viewer) { background: #f6f7f9; }
 .viewer-field input { width: 61px; min-height: 30px; border: 1px solid #aeb8c5; border-radius: 2px; padding: 4px 6px; background: #fff; color: #111827; }
 .viewer-field:has(input[aria-label="Seed"]) input { width: 110px; }
 .settings-hint { color: #647084; font-size: 12px; }
-.policy-source { font-weight: 500; min-width: 120px; }
-.playback-row select { width: 115px; }
-.speed-row { display: flex; align-items: center; gap: 16px; }
-.speed-row input { flex: 1; min-width: 0; accent-color: #65778c; height: 5px; }
-.speed-row output { width: 90px; font-variant-numeric: tabular-nums; }
+.tk-viewer [hidden] { display: none; }
+.main-row { margin-bottom: 0; }
+.inline-label { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
+.tk-viewer button.primary { min-width: 82px; background: #2b64b3; border-color: #2b64b3; color: #fff; }
+.tk-viewer button.primary:hover:not(:disabled) { background: #245da5; }
+.tk-viewer button[aria-expanded="true"] { color: #245da5; background: #e4effd; border-color: #7d9dc6; }
+.settings-panel { margin-top: 10px; padding: 12px 12px 0; background: #fff; border: 1px solid #d6deea; border-radius: 6px; }
 .advanced-settings { color: #566174; font-size: 12px; margin: -3px 0 12px; }
 .advanced-settings summary { cursor: pointer; width: fit-content; }
 .advanced-settings .toolbar-row { margin: 12px 0 0; gap: 12px; }
@@ -148,7 +148,7 @@ body:has(.tk-viewer) { background: #f6f7f9; }
   .tk-board { max-width: 570px; margin: auto; }.toolbar-row { gap: 7px; }
   .viewer-field { font-size: 13px; margin-right: 0; }.viewer-field input { width: 52px; }
   .layout-label { width: 100%; }.layout-label select { flex: 1; }.map-heading h1 { margin-top: 14px; }
-  .speed-row { gap: 10px; }.controller-status { margin-top: 18px; }.observation-key { padding-bottom: 20px; }
+ .controller-status { margin-top: 18px; }.observation-key { padding-bottom: 20px; }
 }
 .run-panel .dirt-scale { margin-top: 22px; }
 .editor-grid.is-dense { gap: 1px; max-width: min(640px, 100%); }

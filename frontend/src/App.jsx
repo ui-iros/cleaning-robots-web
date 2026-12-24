@@ -8,6 +8,7 @@ import BenchmarkView from "./components/BenchmarkView.jsx";
 import "./viewer.css";
 
 const MODES = ["Journal benchmark", "Random layout", "Custom layout"];
+const SPEEDS = [0.5, 1, 2, 4, 8];
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 function download(data, name, type) {
@@ -68,6 +69,7 @@ export default function App() {
   const [speed, setSpeed] = useState(2);
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
   const file = useRef(null);
 
@@ -150,33 +152,44 @@ export default function App() {
   return <main className={`tk-viewer ${view === "multi" ? "is-benchmark" : "is-single"}`}>
     <nav className="viewer-modes" aria-label="Viewer mode"><button aria-pressed={view === "single"} onClick={() => { setPlaying(false); setView("single"); }}>Single grid</button><button aria-pressed={view === "multi"} onClick={() => { setPlaying(false); setView("multi"); }}>Multi-grid benchmark</button></nav>
     <header className="viewer-toolbar">
-      <div className="toolbar-row">
-        <label className="layout-label">Layout <select aria-label="Layout" value={mode} onChange={(e) => { setMode(e.target.value); setPlaying(false); }}>{MODES.map((name) => <option key={name}>{name}</option>)}</select></label>
-        <button disabled={mode !== MODES[2]} onClick={openEditor}>Edit layout</button><button onClick={apply}>Apply & reset</button>
-        <div className="toolbar-spacer" /><button onClick={() => file.current.click()}>Load config</button><button onClick={saveConfig}>Save config</button>
-        <input ref={file} type="file" accept=".json,application/json" aria-label="Load configuration file" hidden onChange={loadConfig} />
+      <div className="toolbar-row main-row">
+        {view === "single" && <>
+          <button className="primary" disabled={state.truncated || (action === "Policy" && !policyReady)} onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play"}</button>
+          <button disabled={state.truncated || (action === "Policy" && !policyReady)} onClick={step}>Step</button>
+          <button onClick={reset}>Reset</button>
+          <label className="inline-label algorithm-label">Algorithm<select aria-label="Algorithm" value={algorithm} onChange={(e) => selectAlgorithm(e.target.value)}>{ALGORITHMS.map((name) => <option key={name} value={name}>{name.toUpperCase()}</option>)}<option value="random">Random</option></select></label>
+        </>}
+        <label className="inline-label">Speed<select aria-label="Speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{SPEEDS.map((value) => <option key={value} value={value}>{value} steps/s</option>)}</select></label>
+        <button className="push-right" aria-expanded={showSettings} aria-controls="viewer-settings" onClick={() => setShowSettings(!showSettings)}>Settings</button>
       </div>
-      <div className="toolbar-row settings-row">
-        {numericInput("Rows", config.grid_rows, (v) => update("grid_rows", v), 2, MAX_GRID_SIZE, mode === MODES[0])}
-        {numericInput("Columns", config.grid_cols, (v) => update("grid_cols", v), 2, MAX_GRID_SIZE, mode === MODES[0])}
-        {numericInput("Obstacles", mode === MODES[2] ? config.obstacle.positions.length : config.obstacle.count, (v) => update("obstacle", { ...config.obstacle, count: v }), 0, MAX_GRID_SIZE * MAX_GRID_SIZE - 1, mode !== MODES[1])}
-        {numericInput("Seed", seed, setSeed, 0, 4294967295)}<span className="settings-hint">Changes take effect with Apply & reset.</span>
+      <div id="viewer-settings" className="settings-panel" hidden={!showSettings}>
+        <div className="toolbar-row">
+          <label className="layout-label">Layout <select aria-label="Layout" value={mode} onChange={(e) => { setMode(e.target.value); setPlaying(false); }}>{MODES.map((name) => <option key={name}>{name}</option>)}</select></label>
+          <button disabled={mode !== MODES[2]} onClick={openEditor}>Edit layout</button><button onClick={apply}>Apply & reset</button>
+          <span className="settings-hint">Changes take effect with Apply & reset.</span>
+        </div>
+        <div className="toolbar-row settings-row">
+          {numericInput("Rows", config.grid_rows, (v) => update("grid_rows", v), 2, MAX_GRID_SIZE, mode === MODES[0])}
+          {numericInput("Columns", config.grid_cols, (v) => update("grid_cols", v), 2, MAX_GRID_SIZE, mode === MODES[0])}
+          {numericInput("Obstacles", mode === MODES[2] ? config.obstacle.positions.length : config.obstacle.count, (v) => update("obstacle", { ...config.obstacle, count: v }), 0, MAX_GRID_SIZE * MAX_GRID_SIZE - 1, mode !== MODES[1])}
+          {numericInput("Seed", seed, setSeed, 0, 4294967295)}
+        </div>
+        <details className="advanced-settings"><summary>Environment settings</summary><div className="toolbar-row">
+          {numericInput("Battery capacity", config.battery_capacity, (v) => update("battery_capacity", v), 1, 100000, mode === MODES[0])}
+          {numericInput("Charge amount", config.charge_amount, (v) => update("charge_amount", v), 1, 100000, mode === MODES[0])}
+          {numericInput("Max steps", config.max_steps, (v) => update("max_steps", v), 1, 1000000, mode === MODES[0])}
+          {numericInput("Move probability", config.p_move, (v) => update("p_move", v), 0, 1, mode === MODES[0], 0.01)}
+          {[0, 1, 2].map((i) => <React.Fragment key={i}>{numericInput(`Dirt rate ρ${i}`, config.dirt_dynamics[`rho${i}`], (v) => update("dirt_dynamics", { ...config.dirt_dynamics, [`rho${i}`]: v }), 0, 1, mode === MODES[0], 0.001)}</React.Fragment>)}
+        </div></details>
+        <div className="toolbar-row">
+          {view === "single" && <>
+            <label className="inline-label">Manual action<select aria-label="Action" value={action} onChange={(e) => { setAction(e.target.value); setPlaying(false); }}><option value="Policy">Policy</option>{Object.entries(ACTIONS).map(([name, label]) => <option key={name} value={name}>{label}</option>)}</select></label>
+            <button onClick={() => saveFrame(state, appliedMode, controller)}>Save PNG</button>
+          </>}
+          <div className="toolbar-spacer" /><button onClick={() => file.current.click()}>Load config</button><button onClick={saveConfig}>Save config</button>
+          <input ref={file} type="file" accept=".json,application/json" aria-label="Load configuration file" hidden onChange={loadConfig} />
+        </div>
       </div>
-      <details className="advanced-settings"><summary>Environment settings</summary><div className="toolbar-row">
-        {numericInput("Battery capacity", config.battery_capacity, (v) => update("battery_capacity", v), 1, 100000, mode === MODES[0])}
-        {numericInput("Charge amount", config.charge_amount, (v) => update("charge_amount", v), 1, 100000, mode === MODES[0])}
-        {numericInput("Max steps", config.max_steps, (v) => update("max_steps", v), 1, 1000000, mode === MODES[0])}
-        {numericInput("Move probability", config.p_move, (v) => update("p_move", v), 0, 1, mode === MODES[0], 0.01)}
-        {[0, 1, 2].map((i) => <React.Fragment key={i}>{numericInput(`Dirt rate ρ${i}`, config.dirt_dynamics[`rho${i}`], (v) => update("dirt_dynamics", { ...config.dirt_dynamics, [`rho${i}`]: v }), 0, 1, mode === MODES[0], 0.001)}</React.Fragment>)}
-      </div></details>
-      {view === "single" && <div className="toolbar-row playback-row">
-        <label className="algorithm-label">Algorithm<select aria-label="Algorithm" value={algorithm} onChange={(e) => selectAlgorithm(e.target.value)}>{ALGORITHMS.map((name) => <option key={name} value={name}>{name.toUpperCase()}</option>)}<option value="random">Random</option></select></label>
-        <strong className="policy-source">{controller}</strong>
-        <select aria-label="Action" value={action} onChange={(e) => { setAction(e.target.value); setPlaying(false); }}><option value="Policy">Policy</option>{Object.entries(ACTIONS).map(([name, label]) => <option key={name} value={name}>{label}</option>)}</select>
-        <button onClick={reset}>Reset</button><button disabled={state.truncated || (action === "Policy" && !policyReady)} onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play"}</button><button disabled={state.truncated || (action === "Policy" && !policyReady)} onClick={step}>Step</button>
-        <div className="toolbar-spacer" /><button onClick={() => saveFrame(state, appliedMode, controller)}>Save PNG</button>
-      </div>}
-      <label className="speed-row">Speed<input aria-label="Speed" type="range" min="0.5" max="8" step="0.5" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} /><output>{speed.toFixed(1)} steps/s</output></label>
     </header>
     {error && <div className="viewer-error" role="alert">{error}</div>}
     {view === "single" && !policyReady && !policyError && <p className="policy-loading" role="status">Loading {algorithm.toUpperCase()} policy…</p>}
