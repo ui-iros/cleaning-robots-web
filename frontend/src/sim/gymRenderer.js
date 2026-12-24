@@ -247,6 +247,14 @@ const DIRT_DOTS = {
 
 function drawDirt(ctx, r, level) {
   const radius = scaled(10, r, 3);
+  if (level > 0 && level < 1) {
+    fillRect(ctx, r, COLORS.tile, radius);
+    ctx.save();
+    ctx.globalAlpha = 0.25 + 0.75 * level;
+    drawDirt(ctx, r, 1);
+    ctx.restore();
+    return;
+  }
   const clamped = Math.max(0, Math.min(3, Math.round(level)));
   if (clamped === 0) {
     fillRect(ctx, r, COLORS.tile, radius);

@@ -140,7 +140,30 @@ try {
   // Large grids: recorded episodes of the trained policies for 14x14 to 50x50.
   await page.setViewportSize({ width: 1100, height: 1100 });
   await page.getByRole("button", { name: "Large grids", exact: true }).click();
+  // One algorithm uses the same board, status panel and legend as the 7x7 view.
+  const view = page.locator(".replay-view");
+  await view.locator(".viewer-map .tk-canvas").waitFor();
+  assert.equal(await view.locator(".legend-item").count(), 3);
+  assert.equal(await view.locator(".dirt-scale-labels li").count(), 4);
+  assert.equal(await view.locator(".observation-key").count(), 1);
+  const panelValue = (label) => view.locator(".status-card").filter({ has: page.locator("dt", { hasText: new RegExp(`^${label}$`) }) }).locator("dd");
+  const algorithm = page.getByLabel("Replay algorithm", { exact: true });
+  assert.equal(await algorithm.inputValue(), "ppo");
+  for (const size of [14, 50]) {
+    const data = JSON.parse(await readFile(new URL(`../public/replays/${size}.json`, import.meta.url), "utf8"));
+    await page.getByRole("button", { name: `${size}\u00d7${size}`, exact: true }).click();
+    await page.waitForFunction((label) => document.querySelector(".replay-step")?.textContent === label, `Step 0 / ${data.steps.toLocaleString("en-US")}`);
+    await page.getByRole("button", { name: "Final state", exact: true }).click();
+    const { final } = data.runs[0];
+    assert.equal(await panelValue("Dirt left").innerText(), `${final.dirtPct.toFixed(1)}%`);
+    assert.equal(await panelValue("Battery ran out").innerText(), `${final.depletions}\u00d7`);
+    assert.equal(await panelValue("Episode Return").innerText(), final.episodeReturn.toFixed(1));
+    await page.screenshot({ path: join(screenshots, `replay-single-${size}.png`), fullPage: true });
+  }
+  await algorithm.selectOption("all");
   await page.waitForFunction(() => document.querySelectorAll(".replay-card canvas").length === 5);
+  await page.getByRole("button", { name: "14\u00d714", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector(".replay-step")?.textContent === "Step 0 / 2,000");
   assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC"]);
   const replayStep = page.locator(".replay-step");
   await page.getByRole("button", { name: "Play", exact: true }).click();

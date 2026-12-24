@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildReplay, frameAt } from "../src/sim/replay.js";
+import { boardState, buildReplay, frameAt } from "../src/sim/replay.js";
 
 const load = (size) => JSON.parse(readFileSync(new URL(`../public/replays/${size}.json`, import.meta.url)));
 
@@ -18,6 +18,26 @@ for (const size of [14, 20, 25, 40, 50]) {
     }
   });
 }
+
+test("a frame converts to the board state that the 7x7 renderer draws", () => {
+  const data = load(14), run = data.runs[0], replay = buildReplay(data, run);
+  const start = boardState(replay, 0);
+  assert.equal(start.grid.length, 14);
+  assert.ok(start.grid.every((row) => row.length === 14));
+  assert.deepEqual(start.robot_pos, start.dock);
+  assert.equal(start.obstacles.length, data.obstacles.length);
+  assert.equal(start.action_label, "Reset");
+  const delta = { North: [-1, 0], South: [1, 0], East: [0, 1], West: [0, -1] };
+  let moves = 0;
+  for (let step = 1; step <= 300; step++) {
+    const state = boardState(replay, step), before = state.render.previous_robot_pos;
+    if (!before) continue;
+    // Guards the action order: a one-cell move must match the recorded action name.
+    assert.deepEqual([state.robot_pos[0] - before[0], state.robot_pos[1] - before[1]], delta[state.action_label], `step ${step}`);
+    moves++;
+  }
+  assert.ok(moves > 50);
+});
 
 test("seeking to any step gives the same dirt as playing every change up to it", () => {
   const data = load(14), run = data.runs[0], replay = buildReplay(data, run);

@@ -36,3 +36,41 @@ export function frameAt({ data, run, keys, offsets }, step) {
     dirtPct: (100 * total) / (data.scale * 3 * data.cleanable),
   };
 }
+
+// Action order of the recorded environment (CleaningRobots-v1): N, S, E, W, Clean, Charge, Stay.
+const ACTION_LABELS = ["North", "South", "East", "West", "Clean", "Charge", "Stay"];
+
+/** The frame as the state object that the 7x7 board renderer draws. */
+export function boardState(replay, step) {
+  const { data, run } = replay;
+  const frame = frameAt(replay, step);
+  const n = frame.step;
+  const cell = (index) => [Math.floor(index / data.cols) + 1, (index % data.cols) + 1];
+  const position = cell(frame.position);
+  const previous = n ? cell(run.pos[n - 1]) : null;
+  // A relocation to the dock after an empty battery is a jump, not a move.
+  const moved = previous && Math.abs(previous[0] - position[0]) + Math.abs(previous[1] - position[1]) === 1;
+  let total = 0, dirty = 0;
+  for (const value of frame.dirt) {
+    total += value;
+    if (value) dirty++;
+  }
+  return {
+    grid: Array.from({ length: data.rows }, (_, row) => Array.from(frame.dirt.subarray(row * data.cols, (row + 1) * data.cols), (value) => value / data.scale)),
+    robot_pos: position,
+    dock: cell(data.dock),
+    obstacles: data.obstacles.map(cell),
+    battery: frame.battery,
+    battery_capacity: data.capacity,
+    step_count: n,
+    action_label: n ? ACTION_LABELS[Number(run.actions[n - 1])] : "Reset",
+    reward: n ? run.returns[n] - run.returns[n - 1] : 0,
+    episode_return: frame.episodeReturn,
+    depletions: frame.depletions,
+    depleted_now: run.depletions.includes(n),
+    total_dirt: total / data.scale,
+    dirty_cells: dirty,
+    dirt_pct: frame.dirtPct,
+    render: { previous_robot_pos: moved ? previous : null, max_steps: data.steps, dynamic_dirt: true },
+  };
+}

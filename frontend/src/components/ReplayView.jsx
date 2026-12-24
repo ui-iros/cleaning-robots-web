@@ -1,82 +1,66 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { buildReplay, frameAt } from "../sim/replay.js";
+import SimBoard, { BoardLegend, DirtScale } from "./SimBoard.jsx";
+import RunPanel from "./RunPanel.jsx";
+import { boardSize } from "../sim/gymRenderer.js";
+import { boardState, buildReplay } from "../sim/replay.js";
 
 const GRIDS = [14, 20, 25, 40, 50];
-const RATES = [10, 50, 200, 1000];
-const TRAIL = 150;
-const LEVELS = [[255, 255, 255], [247, 205, 69], [222, 78, 79], [112, 49, 150]];
+const RATES = [2, 10, 50, 200, 1000];
 const NAMES = { ppo: "PPO", trpo: "TRPO", a2c: "A2C", dqn: "DQN", sac: "SAC" };
-const KEY = [["#ffffff", "Clean"], ["#f7cd45", "Dirt 1"], ["#de4e4f", "Dirt 2"], ["#703196", "Dirt 3"], ["#434950", "Obstacle"], ["#3ea66b", "Charging dock"], ["#1f6fe0", `Robot and last ${TRAIL} steps`]];
 
-function dirtColor(value) {
-  const i = Math.min(2, Math.floor(value));
-  const t = Math.min(value, 3) - i;
-  return `rgb(${LEVELS[i].map((low, k) => Math.round(low + (LEVELS[i + 1][k] - low) * t)).join(",")})`;
+const aspect = (state) => {
+  const board = boardSize(state);
+  return { aspectRatio: `${board.width} / ${board.height}` };
+};
+const dirtLeft = (replay, state) => `${(state.step_count === replay.data.steps ? replay.run.final.dirtPct : state.dirt_pct).toFixed(1)}%`;
+
+function Board({ replay, state, animate, rate, className }) {
+  return <SimBoard state={state} style={aspect(state)} showLegend={false} animate={animate} showEffects={false} stepIntervalMs={1000 / rate} className={className} canvasClassName="tk-canvas" ariaLabel={`${NAMES[replay.run.algo]} map`} />;
 }
 
-function draw(canvas, { data, run }, frame) {
-  const context = canvas.getContext("2d");
-  const size = canvas.width / data.cols;
-  const x = (index) => (index % data.cols) * size;
-  const y = (index) => Math.floor(index / data.cols) * size;
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const gap = data.cols <= 25 ? 1 : 0;
-  frame.dirt.forEach((value, index) => {
-    if (!value && !gap) return;
-    context.fillStyle = value ? dirtColor(value / data.scale) : "#f4f6f9";
-    context.fillRect(x(index) + gap, y(index) + gap, size - gap * 2, size - gap * 2);
-  });
-  context.fillStyle = "#434950";
-  for (const index of data.obstacles) context.fillRect(x(index) + gap, y(index) + gap, size - gap * 2, size - gap * 2);
-  context.fillStyle = "#3ea66b";
-  context.fillRect(x(data.dock), y(data.dock), size, size);
-
-  const center = (index) => [x(index) + size / 2, y(index) + size / 2];
-  context.lineWidth = Math.max(2, size / 6);
-  for (let step = Math.max(1, frame.step - TRAIL); step <= frame.step; step++) {
-    const from = run.pos[step - 1], to = run.pos[step];
-    // A relocation to the dock after an empty battery is a jump, not a move.
-    if (from === to || Math.abs((from % data.cols) - (to % data.cols)) + Math.abs(Math.floor(from / data.cols) - Math.floor(to / data.cols)) !== 1) continue;
-    context.strokeStyle = `rgba(31,111,224,${0.12 + 0.7 * (1 - (frame.step - step) / TRAIL)})`;
-    context.beginPath();
-    context.moveTo(...center(from));
-    context.lineTo(...center(to));
-    context.stroke();
-  }
-  context.strokeStyle = "#2d69aa";
-  context.lineWidth = 2;
-  context.setLineDash([5, 3]);
-  context.strokeRect(x(frame.position) - size, y(frame.position) - size, size * 3, size * 3);
-  context.setLineDash([]);
-  context.fillStyle = "#1f6fe0";
-  context.beginPath();
-  context.arc(...center(frame.position), Math.max(6, size * 0.4), 0, Math.PI * 2);
-  context.fill();
-}
-
-function ReplayCard({ replay, step }) {
-  const canvas = useRef(null);
-  const frame = useMemo(() => frameAt(replay, step), [replay, step]);
+// Same stage as the 7x7 view: board on the left, Run Status and Map Key on the right.
+function SingleRun({ replay, step, animate, rate }) {
+  const state = useMemo(() => boardState(replay, step), [replay, step]);
   const { data, run } = replay;
-  useEffect(() => { draw(canvas.current, replay, frame); }, [replay, frame]);
-  const cell = Math.max(10, Math.floor(600 / data.cols));
+  const status = step === data.steps ? "HORIZON" : state.depleted_now ? "RESET" : step ? "ACTIVE" : "READY";
+  const cards = [
+    ["Last Action", state.action_label, "blue"], ["Position (row, col)", state.robot_pos.join(", "), ""],
+    ["Dirty cells", state.dirty_cells, "orange"], ["Total dirt level", state.total_dirt.toFixed(1), "orange"],
+    ["Dirt left", dirtLeft(replay, state), "orange"], ["Battery ran out", `${state.depletions}×`, state.depletions ? "red" : "green"],
+    ["Last Reward", state.reward.toFixed(1), state.reward < 0 ? "red" : "green"], ["Step", `${step}/${data.steps}`, ""],
+    ["Episode Return", state.episode_return.toFixed(1), "blue"],
+  ];
+  return <div className="viewer-stage">
+    <div className="map-heading"><h1>CleaningRobots-v1</h1><div><strong>Full map</strong><span className="dirt-pill">DYNAMIC DIRT</span></div><p>Paper benchmark {data.grid}×{data.grid}</p></div>
+    <div className="viewer-map">
+      <Board replay={replay} state={state} animate={animate} rate={rate} className="tk-board" />
+      <div className="observation-key"><span className="dashed-key" /><div><strong>Local observation (3 × 3)</strong><p>Robot cell + 8 neighbors</p><p>Outside-grid neighbors: blocked</p><p>Faded dirt: less than level 1</p></div></div>
+    </div>
+    <RunPanel status={status} battery={state.battery} capacity={state.battery_capacity} cards={cards} atDock={state.robot_pos.join() === state.dock.join()}
+      controller={`${NAMES[run.algo]} policy`} note={`Trained checkpoint ${run.checkpoint} · seed ${run.seed}`} />
+  </div>;
+}
+
+function CompareCard({ replay, step, animate, rate }) {
+  const state = useMemo(() => boardState(replay, step), [replay, step]);
+  const { run } = replay;
   return <article className="benchmark-card replay-card" data-algorithm={run.algo} aria-label={`${NAMES[run.algo]} recorded episode`}>
     <header><h2>{NAMES[run.algo]}</h2><span className="replay-source">{run.checkpoint} steps · seed {run.seed}</span></header>
-    <canvas ref={canvas} width={data.cols * cell} height={data.rows * cell} role="img" aria-label={`${NAMES[run.algo]} map`} />
-    <dl className="benchmark-metrics"><div><dt>Dirt left</dt><dd>{(frame.step === data.steps ? run.final.dirtPct : frame.dirtPct).toFixed(1)}%</dd></div><div><dt>Battery</dt><dd>{frame.battery}/{data.capacity}</dd></div><div><dt>Return</dt><dd>{frame.episodeReturn.toLocaleString("en-US")}</dd></div></dl>
-    <p className="benchmark-card-footer">Battery ran out {frame.depletions}×</p>
+    <Board replay={replay} state={state} animate={animate} rate={rate} className="replay-board" />
+    <dl className="benchmark-metrics"><div><dt>Dirt left</dt><dd>{dirtLeft(replay, state)}</dd></div><div><dt>Battery</dt><dd>{state.battery}/{state.battery_capacity}</dd></div><div><dt>Return</dt><dd>{state.episode_return.toFixed(1)}</dd></div></dl>
+    <p className="benchmark-card-footer">{state.action_label} · Position {state.robot_pos.join(", ")} · Battery ran out {state.depletions}×</p>
   </article>;
 }
 
 export default function ReplayView() {
   const [grid, setGrid] = useState(GRIDS[0]);
+  const [algorithm, setAlgorithm] = useState("ppo");
   const [loaded, setLoaded] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [rate, setRate] = useState(50);
+  const [rate, setRate] = useState(10);
   const cache = useRef(new Map());
 
   useEffect(() => {
@@ -122,12 +106,17 @@ export default function ReplayView() {
     setPlaying(!playing);
   }
 
-  return <section className="replay-view" aria-label="Large grids">
+  const single = current?.replays.find((replay) => replay.run.algo === algorithm);
+  // Robot movement is animated like the 7x7 view; faster playback redraws without tweening.
+  const animate = playing && rate <= 10;
+
+  return <section className={`replay-view ${algorithm === "all" ? "is-compare" : ""}`} aria-label="Large grids">
     <div className="toolbar-row main-row">
       <div className="grid-picker" role="group" aria-label="Grid size">{GRIDS.map((size) => <button key={size} aria-pressed={grid === size} onClick={() => setGrid(size)}>{size}×{size}</button>)}</div>
       <button className="primary" disabled={!current} onClick={toggle}>{playing ? "Pause" : "Play"}</button>
       <button disabled={!current} onClick={() => { setPlaying(false); setStep(0); }}>Reset</button>
       <button disabled={!current} onClick={() => { setPlaying(false); setStep(total); }}>Final state</button>
+      <label className="inline-label">Algorithm<select aria-label="Replay algorithm" value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{Object.entries(NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}<option value="all">All five</option></select></label>
       <label className="inline-label">Speed<select aria-label="Replay speed" value={rate} onChange={(e) => setRate(Number(e.target.value))}>{RATES.map((value) => <option key={value} value={value}>{value} steps/s</option>)}</select></label>
     </div>
     <div className="replay-timeline">
@@ -137,9 +126,10 @@ export default function ReplayView() {
     <p className="benchmark-description">Recorded episodes of the trained policies on the same initial map: the best of 10 training seeds per algorithm, sampled actions (DQN: greedy).</p>
     {error && <p className="viewer-error" role="alert">{error} <button onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
     {!current && !error && <p role="status">Loading {grid}×{grid} episodes…</p>}
-    {current && <div className="replay-grids">
-      {current.replays.map((replay) => <ReplayCard key={`${grid}-${replay.run.algo}`} replay={replay} step={step} />)}
-      <aside className="benchmark-card replay-key" aria-label="Map key"><h2>Map Key</h2><ul>{KEY.map(([color, label]) => <li key={label}><span style={{ background: color }} />{label}</li>)}<li><span className="dashed-key" />Local observation (3 × 3)</li></ul></aside>
-    </div>}
+    {single && <SingleRun key={`${grid}-${algorithm}`} replay={single} step={step} animate={animate} rate={rate} />}
+    {current && algorithm === "all" && <>
+      <div className="replay-grids">{current.replays.map((replay) => <CompareCard key={`${grid}-${replay.run.algo}`} replay={replay} step={step} animate={animate} rate={rate} />)}</div>
+      <div className="benchmark-legend"><h2>Map Key</h2><div className="legend-groups"><BoardLegend iconSize={24} /><DirtScale compact /></div></div>
+    </>}
   </section>;
 }

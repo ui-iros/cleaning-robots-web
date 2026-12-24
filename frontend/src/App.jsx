@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import SimBoard, { BoardLegend } from "./components/SimBoard.jsx";
+import SimBoard from "./components/SimBoard.jsx";
+import RunPanel from "./components/RunPanel.jsx";
 import { ACTIONS, JOURNAL_CONFIG, MAX_GRID_SIZE, createSimulation, normalizeConfig, validateLayout } from "./sim/localSimulation.js";
 import { saveFrame } from "./sim/saveFrame.js";
 import { boardSize } from "./sim/gymRenderer.js";
@@ -139,7 +140,6 @@ export default function App() {
   const board = boardSize(state);
   const dirtyCells = state.grid.flat().filter((n) => n > 0).length;
   const dirt = state.grid.flat().reduce((a, b) => a + b, 0);
-  const batteryRatio = state.battery / state.battery_capacity;
   const atDock = state.robot_pos.join() === state.dock.join();
   const status = state.render.manual_reset ? "RESET" : state.render.move_case === "bump" ? "BUMP" : state.truncated ? "HORIZON" : state.action ? "ACTIVE" : "READY";
   const cards = [
@@ -201,13 +201,8 @@ export default function App() {
         <SimBoard state={state} style={{ aspectRatio: `${board.width} / ${board.height}` }} showLegend={false} stepIntervalMs={1000 / speed} className="tk-board" canvasClassName="tk-canvas" ariaLabel="Full map with robot, dock, dirt and obstacles" />
         <div className="observation-key"><span className="dashed-key" /><div><strong>Local observation (3 × 3)</strong><p>Robot cell + 8 neighbors</p><p>Outside-grid neighbors: blocked</p></div></div>
       </div>
-      <aside className="run-panel" aria-label="Run status">
-        <div className="panel-heading"><h2>Run Status</h2><span className={`status-pill ${["RESET", "BUMP"].includes(status) ? "is-danger" : ""}`}>{status}</span></div>
-        <div className={`battery-panel ${batteryRatio <= 0.25 ? "is-low" : ""}`}><div><span>Battery</span><strong>{state.battery}/{state.battery_capacity}</strong></div><progress aria-label="Battery level" value={state.battery} max={state.battery_capacity} /></div>
-        <dl className="status-cards">{cards.map(([label, value, color]) => <div className={`status-card ${label === "Episode Return" ? "wide-card" : ""}`} key={label}><dt>{label}</dt><dd className={color}>{value}</dd></div>)}</dl>
-        <h2 className="map-key-heading">Map Key</h2><BoardLegend iconSize={38} dirtScale />
-        <div className="controller-status"><span>Controller</span><strong>{controller}</strong>{algorithm !== "random" && action === "Policy" && <small>Trained checkpoint · seed 12345</small>}<p className={batteryRatio <= 0.25 ? "red" : "green"}>{batteryRatio <= 0.25 ? "Low battery" : atDock ? "At charging dock" : "Away from dock"}</p></div>
-      </aside>
+      <RunPanel status={status} battery={state.battery} capacity={state.battery_capacity} cards={cards} atDock={atDock} controller={controller}
+        note={algorithm !== "random" && action === "Policy" ? "Trained checkpoint · seed 12345" : ""} />
     </section>}
     <footer className="viewer-footer">Runs in your browser · Trained policies & manual control · <a href="https://github.com/ui-iros/cleaning-robots-gym">cleaning-robots-gym</a></footer>
     {editing && <LayoutEditor config={{ ...config, dock_position: config.dock_position[0] <= config.grid_rows && config.dock_position[1] <= config.grid_cols ? config.dock_position : [1, 1] }} onClose={() => setEditing(false)} onApply={(dock, obstacles) => {

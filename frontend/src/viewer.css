@@ -89,17 +89,13 @@ body:has(.tk-viewer) { background: #f6f7f9; }
 .replay-timeline { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
 .replay-timeline input { flex: 1; min-width: 0; accent-color: #2b64b3; }
 .replay-step { min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; color: #434f61; }
-.replay-view { max-width: 1200px; margin: 0 auto; }
+.replay-view { max-width: 1024px; margin: 0 auto; }
+.replay-view.is-compare { max-width: 1200px; }
+.replay-board { width: 100%; }
 .replay-grids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 899px) { .replay-grids { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 599px) { .replay-grids { grid-template-columns: minmax(0, 1fr); } }
-.replay-card canvas { display: block; width: 100%; height: auto; border: 1px solid #c6d0de; }
 .replay-source { font-size: 12px; color: #647084; }
-.replay-key { padding: 14px 16px; }
-.replay-key ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
-.replay-key li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.replay-key li span { width: 20px; height: 20px; border: 1px solid #aeb8c5; flex-shrink: 0; }
-.replay-key li span.dashed-key { border: 2px dashed #2d69aa; margin: 0; }
 .advanced-settings { color: #566174; font-size: 12px; margin: -3px 0 12px; }
 .advanced-settings summary { cursor: pointer; width: fit-content; }
 .advanced-settings .toolbar-row { margin: 12px 0 0; gap: 12px; }
