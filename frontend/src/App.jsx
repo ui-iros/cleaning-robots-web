@@ -5,6 +5,7 @@ import { saveFrame } from "./sim/saveFrame.js";
 import { boardSize } from "./sim/gymRenderer.js";
 import { ALGORITHMS, loadPolicy, policyAction } from "./sim/policies.js";
 import BenchmarkView from "./components/BenchmarkView.jsx";
+import ReplayView from "./components/ReplayView.jsx";
 import "./viewer.css";
 
 const MODES = ["Journal benchmark", "Random layout", "Custom layout"];
@@ -149,9 +150,9 @@ export default function App() {
   ];
   const numericInput = (label, value, change, min, max, disabled = false, step = 1) => <label className="viewer-field">{label}<input aria-label={label} type="number" value={value} min={min} max={max} step={step} disabled={disabled} onChange={(e) => change(e.target.value === "" ? "" : Number(e.target.value))} /></label>;
 
-  return <main className={`tk-viewer ${view === "multi" ? "is-benchmark" : "is-single"}`}>
-    <nav className="viewer-modes" aria-label="Viewer mode"><button aria-pressed={view === "single"} onClick={() => { setPlaying(false); setView("single"); }}>Single grid</button><button aria-pressed={view === "multi"} onClick={() => { setPlaying(false); setView("multi"); }}>Multi-grid benchmark</button></nav>
-    <header className="viewer-toolbar">
+  return <main className={`tk-viewer ${view === "single" ? "is-single" : "is-benchmark"}`}>
+    <nav className="viewer-modes" aria-label="Viewer mode"><button aria-pressed={view === "single"} onClick={() => { setPlaying(false); setView("single"); }}>Single grid</button><button aria-pressed={view === "multi"} onClick={() => { setPlaying(false); setView("multi"); }}>Multi-grid benchmark</button><button aria-pressed={view === "replay"} onClick={() => { setPlaying(false); setView("replay"); }}>Large grids</button></nav>
+    {view !== "replay" && <header className="viewer-toolbar">
       <div className="toolbar-row main-row">
         {view === "single" && <>
           <button className="primary" disabled={state.truncated || (action === "Policy" && !policyReady)} onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play"}</button>
@@ -190,11 +191,11 @@ export default function App() {
           <input ref={file} type="file" accept=".json,application/json" aria-label="Load configuration file" hidden onChange={loadConfig} />
         </div>
       </div>
-    </header>
+    </header>}
     {error && <div className="viewer-error" role="alert">{error}</div>}
     {view === "single" && !policyReady && !policyError && <p className="policy-loading" role="status">Loading {algorithm.toUpperCase()} policy…</p>}
     {view === "single" && policyError && <p className="viewer-error" role="alert">{policyError} <button onClick={() => setPolicyAttempt((n) => n + 1)}>Retry policy</button></p>}
-    {view === "multi" ? <BenchmarkView config={simulation.config} seed={simulation.seed} speed={speed} layout={appliedMode} paused={editing} /> : <section className="viewer-stage" aria-label="Cleaning robot simulator">
+    {view === "replay" ? <ReplayView /> : view === "multi" ? <BenchmarkView config={simulation.config} seed={simulation.seed} speed={speed} layout={appliedMode} paused={editing} /> : <section className="viewer-stage" aria-label="Cleaning robot simulator">
       <div className="map-heading"><h1>CleaningRobots-v0</h1><div><strong>Full map</strong><span className="dirt-pill">{state.render.dynamic_dirt ? "DYNAMIC DIRT" : "STATIC DIRT"}</span></div><p>{appliedMode}</p></div>
       <div className="viewer-map">
         <SimBoard state={state} style={{ aspectRatio: `${board.width} / ${board.height}` }} showLegend={false} stepIntervalMs={1000 / speed} className="tk-board" canvasClassName="tk-canvas" ariaLabel="Full map with robot, dock, dirt and obstacles" />

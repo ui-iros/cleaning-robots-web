@@ -137,6 +137,32 @@ try {
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   await page.getByRole("button", { name: "Single grid", exact: true }).click();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Single-grid mobile must not overflow horizontally");
+  // Large grids: recorded episodes of the trained policies for 14x14 to 50x50.
+  await page.setViewportSize({ width: 1100, height: 1100 });
+  await page.getByRole("button", { name: "Large grids", exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".replay-card canvas").length === 5);
+  assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC"]);
+  const replayStep = page.locator(".replay-step");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".replay-step").textContent.startsWith("Step 0 "));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  assert.equal(await replayStep.innerText(), "Step 0 / 2,000");
+  for (const size of [14, 40, 50]) {
+    const data = JSON.parse(await readFile(new URL(`../public/replays/${size}.json`, import.meta.url), "utf8"));
+    await page.getByRole("button", { name: `${size}×${size}`, exact: true }).click();
+    await page.waitForFunction((label) => document.querySelector(".replay-step")?.textContent === label, `Step 0 / ${data.steps.toLocaleString("en-US")}`);
+    await page.getByRole("button", { name: "Final state", exact: true }).click();
+    for (const run of data.runs) {
+      const card = page.locator(`.replay-card[data-algorithm="${run.algo}"]`);
+      assert.equal(await card.locator("dd").first().innerText(), `${run.final.dirtPct.toFixed(1)}%`);
+      assert.match(await card.locator(".benchmark-card-footer").innerText(), new RegExp(`ran out ${run.final.depletions}\\u00d7`));
+    }
+    await page.screenshot({ path: join(screenshots, `replay-${size}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Large grids must not overflow horizontally");
+  assert.deepEqual(errors, []); assert.deepEqual(external, []);
   // Loading failures must be visible rather than silently using random actions.
   await page.route("**/policies/ppo.json", (route) => route.fulfill({ status: 503, body: "Unavailable" }));
   await page.reload();
