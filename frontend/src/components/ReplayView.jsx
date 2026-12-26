@@ -92,6 +92,7 @@ function CompareCard({ replay, step, animate, rate, trail, grip, dragClass }) {
 export default function ReplayView() {
   const [grid, setGrid] = useState(GRIDS[0]);
   const [algorithm, setAlgorithm] = useState("ppo");
+  const [multiGrid, setMultiGrid] = useState(false);
   const [loaded, setLoaded] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -210,13 +211,14 @@ export default function ReplayView() {
     };
   }
 
-  return <section className={`replay-view ${algorithm === "all" ? "is-compare" : ""}`} aria-label="Policy replays">
+  return <section className={`replay-view ${multiGrid ? "is-compare" : ""}`} aria-label="Policy replays">
     <div className="toolbar-row main-row">
       <div className="grid-picker" role="group" aria-label="Grid size">{GRIDS.map((size) => <button key={size} aria-pressed={grid === size} onClick={() => setGrid(size)}>{size}×{size}</button>)}</div>
       <button className="primary" disabled={!current} onClick={toggle}>{playing ? "Pause" : "Play"}</button>
       <button disabled={!current} onClick={() => { setPlaying(false); setStep(0); }}>Reset</button>
       <button disabled={!current} onClick={() => { setPlaying(false); setStep(total); }}>Final state</button>
-      <label className="inline-label">Algorithm<select aria-label="Replay algorithm" value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{Object.entries(NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}<option value="all">All six</option></select></label>
+      <button className="multi-grid-toggle" type="button" aria-pressed={multiGrid} onClick={() => setMultiGrid((on) => !on)}>Multi-grid</button>
+      {!multiGrid && <label className="inline-label">Algorithm<select aria-label="Replay algorithm" value={algorithm} onChange={(e) => setAlgorithm(e.target.value)}>{Object.entries(NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
       <label className="inline-label">Speed<select aria-label="Replay speed" value={rate} onChange={(e) => setRate(Number(e.target.value))}>{RATES.map((value) => <option key={value} value={value}>{value} steps/s</option>)}</select></label>
     </div>
     <div className="replay-timeline">
@@ -227,8 +229,8 @@ export default function ReplayView() {
     <p className="benchmark-description">Recorded episodes of the trained policies on the same initial map: the best of 10 training seeds per algorithm, sampled actions (DQN: greedy). Random: one random walk that never cleans or charges.</p>
     {error && <p className="viewer-error" role="alert">{error} <button onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
     {!current && !error && <p role="status">Loading {grid}×{grid} episodes…</p>}
-    {single && <SingleRun key={`${grid}-${algorithm}`} replay={single} step={step} animate={animate} rate={rate} trail={trail} />}
-    {current && algorithm === "all" && <>
+    {!multiGrid && single && <SingleRun key={`${grid}-${algorithm}`} replay={single} step={step} animate={animate} rate={rate} trail={trail} />}
+    {current && multiGrid && <>
       <p className="benchmark-reorder-help">Drag a grid by its handle or use the arrow keys to reorder it.</p>
       <div className="reorder-announcement" role="status">{announcement}</div>
       <div className="replay-grids">{orderedRuns.map((replay) => {

@@ -30,8 +30,14 @@ try {
   assert.equal(await view.locator(".observation-key").count(), 1);
   const panelValue = (label) => view.locator(".status-card").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
   const algorithm = page.getByLabel("Replay algorithm", { exact: true });
+  const multiGrid = page.getByRole("button", { name: "Multi-grid", exact: true });
+  const setMultiGrid = async (on) => {
+    if ((await multiGrid.getAttribute("aria-pressed")) !== String(on)) await multiGrid.click();
+    assert.equal(await multiGrid.getAttribute("aria-pressed"), String(on));
+  };
+  assert.equal(await multiGrid.isVisible(), true);
   assert.equal(await algorithm.inputValue(), "ppo");
-  assert.deepEqual(await algorithm.locator("option").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC", "Random", "All six"]);
+  assert.deepEqual(await algorithm.locator("option").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC", "Random"]);
   const load = async (size) => {
     const data = JSON.parse(await readFile(new URL(`../public/replays/${size}.json`, import.meta.url), "utf8"));
     await page.getByRole("button", { name: `${size}\u00d7${size}`, exact: true }).click();
@@ -62,7 +68,9 @@ try {
     assert.match(await view.locator(".controller-status small").innerText(), /Moves only/);
     await algorithm.selectOption("ppo");
   }
-  await algorithm.selectOption("all");
+  await algorithm.selectOption("sac");
+  await setMultiGrid(true);
+  assert.equal(await algorithm.count(), 0);
   await page.waitForFunction(() => document.querySelectorAll(".replay-card canvas").length === 6);
   assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC", "Random"]);
   assert.equal(await view.locator(".dirt-scale-labels li").count(), 4);
@@ -76,8 +84,9 @@ try {
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 5 });
   await page.mouse.up();
   assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "SAC", "TRPO", "A2C", "DQN", "Random"]);
-  await algorithm.selectOption("ppo");
-  await algorithm.selectOption("all");
+  await setMultiGrid(false);
+  assert.equal(await algorithm.inputValue(), "sac");
+  await setMultiGrid(true);
   assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "SAC", "TRPO", "A2C", "DQN", "Random"]);
   for (const [width, size] of [[1100, 7], [1100, 14], [1100, 40], [920, 50], [390, 50]]) {
     await page.setViewportSize({ width, height: 1100 });
@@ -115,7 +124,8 @@ try {
     return nodes.map((node) => node.toDataURL());
   });
   for (const mode of ["ppo", "all"]) {
-    await algorithm.selectOption(mode);
+    await setMultiGrid(mode === "all");
+    if (mode !== "all") await algorithm.selectOption(mode);
     for (const size of [7, 50]) {
       await load(size);
       await page.getByLabel("Timeline", { exact: true }).fill("300");
@@ -136,6 +146,7 @@ try {
       assert.ok(restored.every((image, index) => image !== traced[index]), `${mode} ${size}: off removes the trace`);
     }
   }
+  await setMultiGrid(false);
   await algorithm.selectOption("ppo");
   await load(7);
   await page.getByRole("button", { name: "Reset", exact: true }).click();
