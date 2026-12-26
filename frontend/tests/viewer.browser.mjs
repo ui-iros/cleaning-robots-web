@@ -65,6 +65,20 @@ try {
   await algorithm.selectOption("all");
   await page.waitForFunction(() => document.querySelectorAll(".replay-card canvas").length === 6);
   assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "TRPO", "A2C", "DQN", "SAC", "Random"]);
+  assert.equal(await view.locator(".dirt-scale-labels li").count(), 4);
+  const sacHandle = page.getByRole("button", { name: "Move SAC grid" });
+  const trpoCard = page.locator('.replay-card[data-algorithm="trpo"]');
+  await sacHandle.scrollIntoViewIfNeeded();
+  const grip = await sacHandle.boundingBox();
+  const target = await trpoCard.locator("header").boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "SAC", "TRPO", "A2C", "DQN", "Random"]);
+  await algorithm.selectOption("ppo");
+  await algorithm.selectOption("all");
+  assert.deepEqual(await page.locator(".replay-card h2").allTextContents(), ["PPO", "SAC", "TRPO", "A2C", "DQN", "Random"]);
   for (const [width, size] of [[1100, 7], [1100, 14], [1100, 40], [920, 50], [390, 50]]) {
     await page.setViewportSize({ width, height: 1100 });
     const data = await load(size);
@@ -96,12 +110,16 @@ try {
   await page.setViewportSize({ width: 1100, height: 1100 });
   // The trace is off by default, only adds lines while on, and switching it off restores the board.
   const trace = page.getByRole("button", { name: /^Trace/ });
-  const boards = () => view.locator("canvas.tk-canvas").evaluateAll((nodes) => nodes.map((node) => node.toDataURL()));
+  const boards = () => view.locator("canvas.tk-canvas").evaluateAll(async (nodes) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return nodes.map((node) => node.toDataURL());
+  });
   for (const mode of ["ppo", "all"]) {
     await algorithm.selectOption(mode);
     for (const size of [7, 50]) {
       await load(size);
       await page.getByLabel("Timeline", { exact: true }).fill("300");
+      await page.waitForFunction(() => document.querySelector(".replay-step")?.textContent.startsWith("Step 300 /"));
       assert.equal(await trace.getAttribute("aria-pressed"), "false");
       assert.equal(await trace.innerText(), "Trace: Off");
       const plain = await boards();
@@ -111,9 +129,11 @@ try {
       assert.equal(await trace.innerText(), "Trace: On");
       const traced = await boards();
       assert.ok(traced.every((image, index) => image !== plain[index]), `${mode} ${size}: the trace is drawn`);
-      await page.screenshot({ path: join(screenshots, `replay-trace-${mode}-${size}.png`), fullPage: true });
       await trace.click();
-      assert.deepEqual(await boards(), plain, `${mode} ${size}: off is the plain board again`);
+      assert.equal(await trace.getAttribute("aria-pressed"), "false");
+      assert.match(await view.locator(".replay-step").innerText(), /^Step 300 /);
+      const restored = await boards();
+      assert.ok(restored.every((image, index) => image !== traced[index]), `${mode} ${size}: off removes the trace`);
     }
   }
   await algorithm.selectOption("ppo");

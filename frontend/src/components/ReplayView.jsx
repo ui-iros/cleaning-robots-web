@@ -7,6 +7,18 @@ import { boardState, buildReplay, trailAt, trailSteps } from "../sim/replay.js";
 const GRIDS = [7, 14, 20, 25, 40, 50];
 const RATES = [2, 10, 50, 200, 1000];
 const NAMES = { ppo: "PPO", trpo: "TRPO", a2c: "A2C", dqn: "DQN", sac: "SAC", random: "Random" };
+const ORDER_KEY = "cleaning-robots-benchmark-order";
+
+function savedOrder() {
+  const defaults = Object.keys(NAMES);
+  try {
+    const saved = JSON.parse(localStorage.getItem(ORDER_KEY));
+    if (Array.isArray(saved) && saved.length) {
+      return [...new Set([...saved.filter((id) => defaults.includes(id)), ...defaults])];
+    }
+  } catch { /* Use the default order if browser storage is unavailable. */ }
+  return defaults;
+}
 
 const aspect = (state) => {
   const board = boardSize(state);
@@ -60,12 +72,18 @@ function SingleRun({ replay, step, animate, rate, trail }) {
   </div>;
 }
 
-function CompareCard({ replay, step, animate, rate, trail }) {
+function CompareCard({ replay, step, animate, rate, trail, grip, dragClass }) {
   const state = useBoardState(replay, step, trail);
   const { run } = replay;
   const { action, position, ranOut, dirtLeft: left, battery, episodeReturn } = readings(replay, state);
-  return <article className="benchmark-card replay-card" data-algorithm={run.algo} aria-label={`${NAMES[run.algo]} recorded episode`}>
-    <header><h2>{NAMES[run.algo]}</h2><span className="replay-source">{run.algo === "random" ? "moves only" : `${run.checkpoint} steps · seed ${run.seed}`}</span></header>
+  return <article className={`benchmark-card replay-card ${dragClass}`} data-algorithm={run.algo} aria-label={`${NAMES[run.algo]} recorded episode`}>
+    <header>
+      <div className="benchmark-card-title">
+        <button className="card-drag-handle" type="button" aria-label={`Move ${NAMES[run.algo]} grid`} {...grip}>⠿</button>
+        <h2>{NAMES[run.algo]}</h2>
+      </div>
+      <span className="replay-source">{run.algo === "random" ? "moves only" : `${run.checkpoint} steps · seed ${run.seed}`}</span>
+    </header>
     <Board replay={replay} state={state} animate={animate} rate={rate} className="replay-board" />
     <StatusCards cards={[action, position, ranOut, left, battery, episodeReturn]} />
   </article>;
@@ -81,7 +99,16 @@ export default function ReplayView() {
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(10);
   const [trace, setTrace] = useState(false);
+  const [order, setOrder] = useState(savedOrder);
+  const [dragging, setDragging] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [announcement, setAnnouncement] = useState("");
+  const drag = useRef(null);
   const cache = useRef(new Map());
+
+  useEffect(() => {
+    try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch { /* Keep the current order in memory. */ }
+  }, [order]);
 
   useEffect(() => {
     let canceled = false;
@@ -130,6 +157,58 @@ export default function ReplayView() {
   const trail = trace ? trailSteps(grid, rate) : 0;
   // Robot movement is animated like the 7x7 view; faster playback redraws without tweening.
   const animate = playing && rate <= 10;
+  const orderedRuns = order.flatMap((id) => current?.replays.filter(({ run }) => run.algo === id) ?? []);
+
+  function moveCard(source, target) {
+    const from = order.indexOf(source);
+    const to = order.indexOf(target);
+    if (from === to || to < 0) return;
+    const next = order.filter((id) => id !== source);
+    next.splice(to, 0, source);
+    setOrder(next);
+    setAnnouncement(`${NAMES[source]} moved ${from < to ? "after" : "before"} ${NAMES[target]}.`);
+  }
+
+  function targetAt(event) {
+    return document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest(".replay-card")?.dataset.algorithm;
+  }
+
+  function finishDrag(event, drop) {
+    const active = drag.current;
+    if (active?.pointer !== event.pointerId) return;
+    if (drop && active.moved) moveCard(active.id, targetAt(event));
+    drag.current = null;
+    setDragging(null);
+    setDropTarget(null);
+  }
+
+  function gripFor(id) {
+    return {
+      onPointerDown(event) {
+        if (!event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      },
+      onPointerMove(event) {
+        const active = drag.current;
+        if (active?.pointer !== event.pointerId) return;
+        if (!active.moved && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 5) return;
+        active.moved = true;
+        setDragging(id);
+        setDropTarget(targetAt(event));
+      },
+      onPointerUp: (event) => finishDrag(event, true),
+      onLostPointerCapture: (event) => finishDrag(event, false),
+      onKeyDown(event) {
+        const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+        if (!direction) return;
+        event.preventDefault();
+        const index = orderedRuns.findIndex(({ run }) => run.algo === id);
+        moveCard(id, orderedRuns[index + direction]?.run.algo);
+      },
+    };
+  }
 
   return <section className={`replay-view ${algorithm === "all" ? "is-compare" : ""}`} aria-label="Policy replays">
     <div className="toolbar-row main-row">
@@ -150,7 +229,13 @@ export default function ReplayView() {
     {!current && !error && <p role="status">Loading {grid}×{grid} episodes…</p>}
     {single && <SingleRun key={`${grid}-${algorithm}`} replay={single} step={step} animate={animate} rate={rate} trail={trail} />}
     {current && algorithm === "all" && <>
-      <div className="replay-grids">{current.replays.map((replay) => <CompareCard key={`${grid}-${replay.run.algo}`} replay={replay} step={step} animate={animate} rate={rate} trail={trail} />)}</div>
+      <p className="benchmark-reorder-help">Drag a grid by its handle or use the arrow keys to reorder it.</p>
+      <div className="reorder-announcement" role="status">{announcement}</div>
+      <div className="replay-grids">{orderedRuns.map((replay) => {
+        const id = replay.run.algo;
+        const dragClass = id === dragging ? "is-dragging" : dragging && id === dropTarget ? "is-drop-target" : "";
+        return <CompareCard key={`${grid}-${id}`} replay={replay} step={step} animate={animate} rate={rate} trail={trail} grip={gripFor(id)} dragClass={dragClass} />;
+      })}</div>
       <div className="benchmark-legend"><h2>Map Key</h2><div className="legend-groups"><BoardLegend iconSize={24} /><DirtScale compact /></div></div>
     </>}
   </section>;

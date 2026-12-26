@@ -2,7 +2,7 @@
 // Geometry is expressed in the gym's pixel units and scaled to fit, so the web
 // board matches the gym frame tile for tile. Like the gym, the cell size
 // shrinks with the grid (76px at 7x7 down to 28px at 19x19 and larger, e.g.
-// 50x50). Keep in sync with cleaning_robots_gym/envs/cleaning_robot_env.py
+// 50x50). Keep in sync with cleaning_robots_gym/envs/rendering.py
 // when the gym renderer changes.
 
 /** Gym: cell_size = max(28, min(76, 532 // max(rows, cols))). */
@@ -55,7 +55,7 @@ export const COLORS = {
   white: rgb(255, 255, 255),
 };
 
-const MONO_FONT = 'bold 14px Consolas, "Cascadia Mono", Menlo, monospace';
+const MONO_FONT = 'bold 16px Consolas, "Cascadia Mono", Menlo, monospace';
 const LABEL_FONT = 'bold 14px "Segoe UI", sans-serif';
 
 // ---------------------------------------------------------------------------
@@ -505,14 +505,15 @@ export function drawLegendMarker(ctx, r, kind) {
   strokeRect(ctx, r, COLORS.grid, 1, scaled(10, r, 3));
 }
 
-/** CSS form of the dirt scale: white, then the dot colour of levels 1, 2 and 3. */
-export const DIRT_SCALE_GRADIENT = `linear-gradient(to right, ${[[255, 255, 255], ...[1, 2, 3].map((l) => DIRT_LEVELS[l].dot)].map((c) => rgb(...c)).join(", ")})`;
+const DIRT_SCALE_STOPS = [[255, 255, 255], ...[1, 2, 3].map((level) => DIRT_LEVELS[level].bg)];
+
+/** CSS form of the dirt scale, using the full-strength tile colours. */
+export const DIRT_SCALE_GRADIENT = `linear-gradient(to right, ${DIRT_SCALE_STOPS.map((color) => rgb(...color)).join(", ")})`;
 
 /** draw_dirt_scale: continuous heatmap with ticks at the discrete levels. */
 export function drawDirtScale(ctx, r) {
-  const stops = [[255, 255, 255], ...[1, 2, 3].map((level) => DIRT_LEVELS[level].dot)];
   const gradient = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
-  stops.forEach((color, index) => gradient.addColorStop(index / 3, rgb(...color)));
+  DIRT_SCALE_STOPS.forEach((color, index) => gradient.addColorStop(index / 3, rgb(...color)));
   ctx.fillStyle = gradient;
   ctx.fillRect(r.x, r.y, r.w, r.h);
   strokeRect(ctx, r, COLORS.grid, 1, 5);
